@@ -1,0 +1,256 @@
+# Loops 工作区全局开发规范与自动化体系完整迁移包
+
+## 一、全局置顶偏好（PINNED 级别，每次会话全量注入）
+
+以下 7 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
+
+1. **自主技术与架构决策**
+   - 规则：所有技术选型、架构调整、重构与清理均自主决策并推进（“能自己决策的就别找我”），仅在涉及重大产品方向或外部不可逆契约时才请示用户。
+2. **Coding Task 完成后自动 Thorough CR + 自动合并到 main**
+   - 规则：编码任务完成后必须执行彻底的 Code Review；确认满足要求且通过门禁后，在仓库权限允许时自动合并至 main / 默认分支。
+3. **按 Loop 类型区分自治级别**
+   - 核心目标 / 从零构建类 Loop（Build-to-Target）：自治级别设为 `CREATE_ASSETS`，核心目标未完成时发现缺口自动推进为 Coding Task 与 PR，无需等待人工确认。
+   - 改良 / 优化 / 审计类 Loop（Improvement / Audit）（如 Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）：自治级别设为 `CREATE_SUGGESTIONS`，仅产出 Task 与 Solution 供用户显式审批后再执行。
+   - 例外说明：Full-Repo Correctness Audit & E2E Acceptance（全仓正确性审计与 E2E 验收）属于工程兜底与门禁执行 Loop，当前工作区设为 `CREATE_ASSETS`（自动派发修复）。单个项目若有特殊要求，以项目级偏好覆盖为准。
+4. **所有 Loop 必须基于最新活跃分支 / 最新 Open PR Head 检查**
+   - 规则：所有 Loop 巡检与指标度量均须先通过 GitHub 查询最新活跃分支或最新 Open PR 的 Head（含历史遗留栈式 PR 顶部），严禁只检查 main。
+5. **所有 Loop 仅在目标仓库空闲（Idle-Only）时检查 + 动态链式触发器**
+   - 规则：开始审计前先检查是否有活跃 Coding Task；若有，跳过本次审计并把编码任务完成事件触发器动态挂载到最新的 Coding Task 上，待其完成后再触发，避免开发进行中产生误报或分支冲突。
+6. **全项目强制 Playwright 真实 E2E 验收 + 前端绿地 UX 重设计**
+   - 所有含 UI / HTTP 流程的项目必须具备真实环境下的 Playwright 端到端验收，且将可复用 E2E 资产（配置、Page Objects、Fixtures、Specs）持久化提交至仓库并接入 CI（非 UI 运行时/CLI 项目须有真实 CLI/进程 E2E）。
+   - 无论后端处于 greenfield 还是 brownfield 模式，前端 UI/UX 一律适用绿地重设计原则：只要交互笨拙、割裂、过度技术化或隐藏关键状态，直接按最佳体验重构（不破坏既有后端契约，除非明确要求）。
+7. **所有仓库的 PR 只允许直接提到 main**
+   - 规则：禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设置为 feature 分支；必须等前序合入 main 后再开新分支，或直接基于 main 整合提交。
+
+## 二、核心自定义 Skill：`full-audit-and-e2e`（融合 triad-delivery 工程体系）
+
+该 Skill 绑定在全仓审计 Loop（Full-Repo Correctness Audit & E2E Acceptance）上，并将 `lurenyi4/triad-delivery` 的工程体系完整适配为 Stitch Loops 的多子 Agent 工作流，包含 6 大强制模块：
+
+### 模块 1：角色隔离、Idle-Only 与解耦 `repo_mode`
+
+- **角色隔离**：
+  - 巡检 / Loop 会话：对本地克隆仓库严格只读，不直接修改/提交/回滚代码；按 Loop 自治级别产出 Task/Solution 与指标点。
+  - Coding Task 会话：同样不直接手改克隆目录，而是把 §2、§5、§6 的工程/E2E/UX/卫生要求完整编码进下发给编码 Agent 的指令中；PR 产出后审查描述、Diff、CI 检查与 Review 评论，合规后自动合并。
+- **Idle-Only 与最新分支解析**：先查活跃 Coding Task；忙碌则挂载完成事件触发器到后台独立任务会话并提前结束本次 Loop 运行；空闲时拉取最新活跃分支/Open PR Head 进行审计。
+- **解耦 `repo_mode`（greenfield vs brownfield）**：后端/数据/架构层按仓库性质区分（greenfield 追求第一性原理最优解；brownfield 保护线上契约最小改动与安全消融），前端 UX 一律适用绿地重设计规则。
+
+### 模块 2：核心工程原则与信号纪律（融合 `triad-delivery/references/principles.md`）
+
+- **Foundational Thinking、Laziness Protocol & Subtract Before You Add**：动控制流前先明确数据结构、状态归属与不变量；拒绝投机性抽象、薄包装与防御性状态机；新增代码前先删过时适配器与死路径。
+- **Type & Boundary Discipline**：在系统边界做校验与解析，内部让非法状态在类型/API 层不可表示。
+- **Falsification、Sibling Sweep 与 `[pre-existing]` 标注**：单轮遍历所有兄弟路径、并发/崩溃恢复/活性与外部调用方；所有阻断级问题（`[critical]` / `[major]`）必须给出真实源码调用链（`file:line | trigger & impact | falsification check | root-cause deletion/fix`）；Diff/PR 审查中未触及的存量问题标 `[pre-existing]`。
+- **实证纪律与 7 点基准检查清单（Explain the Number）**：构建通过不等于证明，必须从用户入口实测并按 `VERIFIED` / `NOT VERIFIED` / `INCONCLUSIVE` 分级且以 `Not checked: <盲区>` 结尾；性能宣称须满足 7 点基准检查。
+
+### 模块 3：并行零锚点静态与本体审计（Parallel Zero-Anchor Static & Ontology Audit）
+
+禁止单次带锚点审查。必须并行派发全新、无历史上下文、严格只读的子 Agent（0 嵌套子 Agent、禁止改文件、静态阶段禁止构建/测试/联网、禁止调用任何写接口）：
+
+- **严格反锚点（Anti-Anchoring）**：审查子 Agent 只能看源码、测试、构建/CI 配置和中性仓库文档，严禁注入已有/已驳回 Task、历史调查报告、PR 描述与评论、Coding Task 自述总结或兄弟审查输出。
+- **Pass A — `INITIAL_FULL`**：全仓跨文件端到端走查（若无待合入 Diff 则显式退化为全仓走查），专猎跨文件生命周期失配、身份/租户作用域碰撞、Mock 掩盖的半成品 Stub 与测试真实性问题。
+- **Pass B — `ONTOLOGY_AUDIT`**：三层第一性原理本体审计（1. Goal-Alignment & Proxy-Gap；2. Internal Code/Model Ontology；3. Greenfield Ideal vs Minimal-Change Trade-off）。
+- **复审轮次（R2+）**：并行跑 3 路验证：`STAGE_1_FOCUSED`（对照 Diff/源码/一跳调用方/CI 日志逐条核验旧缺陷 ID，仅全部修复才输出 `No issues found.`）+ 全新 `STAGE_2_FULL` + 全新 `ONTOLOGY_AUDIT`。
+
+### 模块 4：修前“攻击前提”与分级熔断器（Attack the Premise & Tiered Circuit Breaker）
+
+- **Attack the Premise（3 行自检）**：写出旧实现与拟议修复共同依赖的隐含前提 -> 用源码或运行时证伪 -> 不成立则直接重塑数据模型或边界，禁止叠补丁。
+- **根因分类与硬熔断上限**：
+  - **Class A（结构性打地鼠）**：停止增量补丁（全局上限 3 轮），触发至多 1 次全新零锚点 `GLOBAL_REFRAME_DIAGNOSIS`；若需全局重构则回退局部补丁并从根因重塑且轮次重置为 R1；1 次配额耗尽后仍复发则熔断升级人工。
+  - **Class B（孤立边界修复）**：自动连续修复上限 5 轮，超限熔断。
+  - **Class C（策略/契约歧义）**：立即停止并提供中性选项。
+- **配额耗尽铁律**：绝不把“带着已知坏代码上线”作为常规选项。
+
+### 模块 5：真实环境 E2E 验收与绿地前端 UX
+
+启动真实前端 + 后端 + 持久化，跑通核心路径；持久化 Playwright 资产（配置、POM、Fixtures、Specs）并接入 CI；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 硬阻塞合并直到最新 Commit 实测 `VERIFIED`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
+
+### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
+
+自建基建前先查官方/既有原语（Platform Reuse Check）；同类缺陷复发 `>= 2` 次升格至最高可行防线（L1 编译/类型 > L2 静态 Lint/棘轮 > L3 回归测试 > L4 文字，L2 报错输出 `[banned] + [replacement] + [example path]`）；存量超限文件冻结棘轮；清理叙事注释；保持文档中性无自夸横幅。
+
+### 与原生 `lurenyi4/triad-delivery` 的刻意适配点
+
+- **Class A 自动重塑**：Loops 工作区适配全局规则 1（“能自己决策的就别找我”），允许在 1 次配额内自动回退局部补丁并从根因重塑，仅当配额耗尽后仍复发才升级人工。
+- **多模型协同形式**：将本地 `scripts/triad` 与外部 CLI 内化为 `full-audit-and-e2e` 中的并行零锚点同源只读子 Agent。
+
+## 三、全局 Loop 体系与自动化巡检调度器
+
+### 1. 全局工作区 Loop 清单与自治级别配置
+
+| Loop 分类 | Loop 名称（及模板 ID） | 自治级别 | 核心度量指标（Metrics，含精确测量口径） |
+| --- | --- | --- | --- |
+| 工程兜底 / 全仓审计 | Full-Repo Correctness Audit & E2E Acceptance（无模板，自定义） | `CREATE_ASSETS` | 1. `persisted-playwright-e2e-coverage`（Idle repos with passing Playwright E2E suites，目标 100%，↑）<br> - Description: Percentage of idle connected workspace repositories that have a persisted Playwright E2E test suite passing in a real environment at their latest active branch or open PR head.<br> - Method: For each connected workspace repository with no active coding tasks, check out its latest open PR head (or default branch if no open PRs exist). Count repositories with a committed Playwright E2E test suite that runs and passes cleanly in the sandbox, divide by total idle repositories, and multiply by 100.<br>2. `automated-test-pass-rate`（Automated unit and E2E test pass rate，目标 100%，↑）<br> - Description: Pass rate across all committed automated unit, integration, and Playwright E2E tests executed on idle connected repositories at their latest active branch or open PR head.<br> - Method: Across all idle connected workspace repositories at their latest open PR head (or default branch), install dependencies, build if required, and run committed unit/integration suites plus persisted Playwright E2E suites. Compute `(total passed tests / total executed tests) * 100`.<br>3. `live-runtime-ui-error-count`（Live web UI runtime and network errors，目标 0，↓）<br> - Description: Total uncaught page errors, browser console errors, and unexpected HTTP >=400 API responses observed while exercising live web apps across idle repositories at desktop (1280x800) and mobile (390x844) viewports.<br> - Method: Boot each idle repository web app at its latest open PR head (or default branch) in a clean sandbox environment and exercise primary routes and interactive flows at 1280x800 and 390x844 with Playwright. Sum all uncaught page errors, console errors, and unexpected HTTP >=400 responses across audited apps. |
+| 改良 / 优化 / 审计类（7 个默认模板） | Achieve Competitor Parity (`competitor-parity`) | `CREATE_SUGGESTIONS` | 随项目基线自动定义 |
+| | Maintain Product Excellence (`product-excellence`) | `CREATE_SUGGESTIONS` | 随项目基线自动定义 |
+| | Strengthen CI/CD Best Practices (`cicd-best-practices`) | `CREATE_SUGGESTIONS` | `ci-workflow-pass-rate` (95%, ↑), `ci-median-duration` (15 min, ↓), `workflow-least-privilege-rate` (100%, ↑) |
+| | Improve Code Health (`code-health`) | `CREATE_SUGGESTIONS` | `deprecated-usage-sites` (0, ↓), `dead-symbols-and-deps` (0, ↓), `duplicated-code-units` (0, ↓) |
+| | Ensure Web Accessibility (`web-accessibility`) | `CREATE_SUGGESTIONS` | WCAG 2.2 AA 合规指标 |
+| | Optimize System Performance (`performance-optimization`) | `CREATE_SUGGESTIONS` | 延迟/吞吐/内存瓶颈指标 |
+| | Harden Application Security (`security-hardening`) | `CREATE_SUGGESTIONS` | 漏洞与权限边界指标 |
+| 项目级 Core-Objective Loops | 按新工作区接入的具体业务项目按需创建 | 默认 `CREATE_ASSETS`（特定项目若需人工把关可设为 `CREATE_SUGGESTIONS`） | 围绕项目核心交付目标设定 1–3 个可重复测量指标 |
+
+### 2. 自动化全仓巡检调度器（Automated Workspace Patrol Scheduler）
+
+在新工作区通过一个独立的常驻后台任务会话托管以下调度闭环：
+
+- **定时触发器**：每 6 小时执行一次全仓扫描（Cron：`0 */6 * * * UTC`）。
+- **事件触发器（Idle-Only 动态链）**：若某仓库有活跃 Coding Task，跳过审计并挂载编码任务完成事件触发器；若仓库空闲，确认 Skill 为最新（必要时回读工作区文件 `skills/full-audit-and-e2e.md`），比对最新活跃分支 / Open PR Head SHA 与已审计 SHA 账本，仅当有新提交时才执行 `full-audit-and-e2e` 全套审计。
+- **闭环动作**：更新 Tasks 与 3 项指标点、按 §4/§1.1 去重派发修复任务、向发起对话汇报摘要（无新提交时保持静默，不发空汇报）。
+
+## 四、跨仓库实战硬规范与避坑清单（全局通用）
+
+- **SHA-256 Git 仓库 CI 兼容规范**：SHA-256 仓库在 GitHub Actions 中禁用 `actions/checkout@v4`（会报 `client sha1; server sha256`），改用原生 `git clone --depth 1 --branch "$BRANCH"`（或 `git init --object-format=sha256` + `git fetch`）配合最小只读权限。
+- **文件行数上限与 CI 门禁**：绿地项目推行单文件行数上限（如 `<= 500` 行）并写入 CI 静态门禁；存量超限文件实行冻结棘轮。
+- **Node fetch 3xx 重定向与 SSRF 防护**：禁止用 `redirect: "error"`（会直接抛 `TypeError: fetch failed`），统一用 `redirect: "manual"` 并显式检查 3xx 状态码。
+- **切勿将纯规范参考仓（如 `lurenyi4/triad-delivery`）接入工作区业务仓库列表**：否则巡检会遍历它并误报缺少 Playwright E2E，拉低覆盖率指标。
+
+## 五、新工作区一键迁移操作清单
+
+### 第 1 步：初始化工作区基础连接与权限预检
+
+- 在新工作区仅连接你的业务 GitHub 仓库（不要连接 `lurenyi4/triad-delivery`），且各仓库默认基础分支覆盖保持为空（直接指向 `main`）。
+- **GitHub App 权限预检**：确认对各业务仓库拥有向 `main` 合并 PR 的写权限且分支保护允许自动合并（否则“自动合并到 main”与“PR 只允许提到 main”叠加会导致等待人工合并卡死）。
+- 如启用这 7 个内置改良模板 Loop（`competitor-parity`、`product-excellence`、`cicd-best-practices`、`code-health`、`web-accessibility`、`performance-optimization`、`security-hardening`），均设为 `CREATE_SUGGESTIONS`。
+
+### 第 2 步：一键导入全局偏好与跨仓库主题规范（直接复制发给新工作区 Stitch）
+
+**Prompt 1（写入全局置顶偏好 + 跨仓库避坑规范）**：
+
+```text
+请完成以下两项全局配置写入：
+
+A. 写入全局置顶偏好（始终生效，全部标注为用户直接要求）：
+
+1. 所有技术与架构决策均自主决定并推进，无需就细节向我确认（"能自己决策的就别找我"）。
+2. 编码任务完成后执行彻底的 Code Review；验证满足要求且权限允许时，自动将 PR 合并到 main/默认分支。
+3. 按 Loop 类型区分自治级别：核心目标 / 从零构建类 Loop 在核心目标未完成前设为 CREATE_ASSETS，发现缺口自动推进为编码任务与 PR；改良 / 优化 / 审计类 Loop（Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）保持 CREATE_SUGGESTIONS，产出建议待我显式审批。
+4. 所有 Loop 检查与指标度量必须针对最新活跃分支或最新 Open PR Head（含历史遗留栈式 PR 顶部），而非只检查 main。
+5. 所有 Loop 仅在目标仓库空闲（无活跃编码任务）时执行检查；若仓库正在开发中，动态将编码任务完成事件触发器挂载到最新编码任务上，避免并行误报。
+6. 所有项目必须使用 Playwright 进行真实端到端验收，并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库与 CI；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
+7. 所有仓库的 PR 只允许直接提到 main（禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设为 feature 分支）。
+
+B. 写入跨仓库通用避坑主题记忆：
+
+- SHA-256 Git 仓库（64 位 Commit Hash）在 GitHub Actions 中禁用 actions/checkout@v4（会报 client sha1; server sha256 失败），统一改用原生 git clone --depth 1 --branch "$BRANCH"（或 git init --object-format=sha256 + git fetch）配合最小只读权限。
+- 绿地项目推行单文件行数上限（如 <= 500 行）并接入 CI 门禁；存量超限文件实行冻结棘轮。
+- Node fetch 禁止用 redirect: "error" 拦截 3xx（会直接抛 TypeError: fetch failed），统一用 redirect: "manual" 后显式检查 3xx。
+```
+
+### 第 3 步：创建全仓审计 Loop、指标与 `full-audit-and-e2e` 自定义 Skill
+
+**Prompt 2（创建 Loop、3 项指标并立即绑定 `full-audit-and-e2e` Skill）**：
+
+```text
+请帮我创建一个新的 Loop，并绑定自定义 Skill：
+
+1. 创建 Loop：
+
+Title: Full-Repo Correctness Audit & E2E Acceptance
+Autonomy Level: CREATE_ASSETS
+Objective: Ensure end-to-end correctness, cross-file data-flow integrity, and polished UX across all connected workspace repositories through unbiased full-repo static audits, real-environment Playwright E2E acceptance, and greenfield frontend redesigns.
+Description: Run unbiased full-repo static walkthroughs without preset KPIs, verify end-to-end flows with Playwright in real environments, persist reusable E2E test assets, and redesign awkward frontend UX under greenfield rules. Only audit idle repos at the latest active branch/PR head.
+
+2. 为该 Loop 创建以下 3 个指标（创建后立即按当前已连接仓库实测并记录首点）：
+
+- persisted-playwright-e2e-coverage：显示名 Idle repos with passing Playwright E2E suites，单位 %，方向 UP，目标 100
+  Description: Percentage of idle connected workspace repositories that have a persisted Playwright E2E test suite passing in a real environment at their latest active branch or open PR head.
+  Method: For each connected workspace repository with no active coding tasks, check out its latest open PR head (or default branch if no open PRs exist). Count repositories with a committed Playwright E2E test suite that runs and passes cleanly in the sandbox, divide by total idle repositories, and multiply by 100.
+- automated-test-pass-rate：显示名 Automated unit and E2E test pass rate，单位 %，方向 UP，目标 100
+  Description: Pass rate across all committed automated unit, integration, and Playwright E2E tests executed on idle connected repositories at their latest active branch or open PR head.
+  Method: Across all idle connected workspace repositories at their latest open PR head (or default branch), install dependencies, build if required, and run committed unit/integration suites plus persisted Playwright E2E suites. Compute (total passed tests / total executed tests) * 100.
+- live-runtime-ui-error-count：显示名 Live web UI runtime and network errors，无单位，方向 DOWN，目标 0
+  Description: Total uncaught page errors, browser console errors, and unexpected HTTP >=400 API responses observed while exercising live web apps across idle repositories at desktop (1280x800) and mobile (390x844) viewports.
+  Method: Boot each idle repository web app at its latest open PR head (or default branch) in a clean sandbox environment and exercise primary routes and interactive flows at 1280x800 and 390x844 with Playwright. Sum all uncaught page errors, console errors, and unexpected HTTP >=400 responses across audited apps.
+
+3. 创建并绑定自定义 Skill full-audit-and-e2e：请将下方「附录 A」的完整 Skill 正文创建为工作区 Skill full-audit-and-e2e（我已确认完整正文，请直接保存，无需再次向我确认），自动把刚创建的 Loop ID 替换填入 metadata.goals 以及正文第 1.1 节的 <Goal ID> 占位符中，并同时在工作区文件系统同步保存一份 skills/full-audit-and-e2e.md 以便巡检任务读取最新版本。
+```
+
+> 发送 Prompt 2 时，请将下方「附录 A」完整代码块一并附在消息末尾。
+
+### 第 4 步：启动自动化巡检调度器
+
+**Prompt 3（启动独立后台巡检调度任务）**：
+
+```text
+请创建一个独立的常驻后台任务会话（作为本工作区的 Automated Workspace Patrol Scheduler），并执行以下配置：
+
+1. 在该常驻任务会话下注册一个每 6 小时运行一次的定时触发器（0 */6 * * * UTC）。
+2. 每次定时或事件唤醒时，先检查所有已连接业务仓库、活跃编码任务及现有触发器；若某仓库有活跃编码任务，跳过审计并确保已挂载编码任务完成事件触发器，实现空闲后立即自动唤醒。
+3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计、真实环境 Playwright E2E 验收（桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
+4. 审计后同步更新 Full-Repo Correctness Audit & E2E Acceptance Loop 的 Tasks（Insights）状态与已审计 SHA 账本；若发现新 P0/P1/P2 问题，严格遵循 full-audit-and-e2e §4（修前 Attack the Premise + Class A/B/C 熔断）与 §1.1（去重后自动派发修复任务并编码 §2/§5/§6 要求，PR 仅提向 main，CR 通过后自动合入）。
+5. 仅在本次确实审计了新提交时向本对话汇报摘要；若所有空闲仓库均无新提交，保持静默不发空汇报。
+```
+
+## 附录 A：`full-audit-and-e2e` Stitch Loop 运行时 Skill 定义原文（供第 3 步 Prompt 2 附在末尾使用）
+
+> 注：以下为 Stitch Loop 运行时 Skill 定义原文，包含供 Stitch 运行时使用的指令与占位符，直接随 Prompt 2 一并粘贴给新工作区 Stitch 即可。
+
+```markdown
+---
+name: full-audit-and-e2e
+description: Use when running unbiased full-repo correctness and ontology audits without anchoring on pre-baked checklists or prior review biases (while still measuring the Loop's own priority metrics), verifying end-to-end flows with Playwright, building reusable E2E test assets, or redesigning frontend UX under greenfield rules.
+metadata:
+  goals:
+    - <替换为新工作区 Full-Repo Correctness Audit & E2E Acceptance 的 Goal ID>
+---
+
+# Full-Repo Correctness, Ontology Audit & E2E Acceptance
+
+## 1. Execution Model, Idle-Only & Repo Mode
+1. **Role Separation (Patrol vs Coding Task vs PR Review)**:
+   - **Patrol / Loop Sessions (`tasks/loop/...`)**: Strictly read-only on repositories (`clone_repository`, `gh_read_only`). Output Loop insights, solutions, and metric points via `system-workflow`. Respect Loop autonomy by goal type: for audit/improvement Loops (`CREATE_SUGGESTIONS`), keep insights/solutions for explicit user approval; for `CREATE_ASSETS` Loops (`<Goal ID>`), let solution creation auto-trigger `intakes/start_task/<assessment_id>` (dispatch via `weaver_inbox_send` only if no auto-kickoff occurs, checking active tasks and `~/memory/default/tasks/` first to avoid duplicates).
+   - **Coding Task Sessions (`tasks/<id>`)**: Never edit, revert, or commit `/tmp/repos/` directly. Encode the engineering, E2E, UX, and hygiene requirements from §2, §5, and §6 directly into `start_coding_task` / `send_task_message` prompts, review the resulting PR (`get_pull_request_description`, `get_pull_request_diff`, `list_check_runs`, `list_pr_review_comments`) for compliance, and auto-merge when verified and repository permissions allow.
+2. **Idle-Only & Latest-Branch Resolution**:
+   - Check `list_tasks(filter='state = "ACTIVE"')` first. If an active coding task targets the repository, register `create_trigger(event={"type": "task_completed", "task_id": ...})` (avoiding duplicates) and defer auditing until idle. Inside `tasks/loop/<loop_id>/<exec_id>` runs, target `target_session_tag="tasks/YYYYMMDD-..."` (or `spawn_fresh_session=true`) rather than the current ephemeral run, and finalize the run with `complete_insight_run(incomplete_reason=...)`.
+   - When idle, inspect open PRs/branches via `gh_read_only` to find the latest active branch or open/stacked PR head, and pass `branch=<head_branch>` to `clone_repository`.
+3. **Decoupled `repo_mode` (`greenfield` vs `brownfield`)**:
+   - Determine `repo_mode` up front for backend/data/architecture work: `greenfield` favors optimal from-scratch design; `brownfield` protects live production behavior via minimal changes and safe ablation (preserving existing backend/API contracts unless explicitly scoped) unless long-term root-cause debt payoff clearly outweighs blast radius.
+   - **Frontend UX Exception**: Regardless of `repo_mode`, frontend UI/UX always applies greenfield redesign rules whenever interactions can be improved.
+
+## 2. Core Principles & Signal Discipline
+1. **Foundational Thinking & Subtract Before You Add**: Name core data shapes, state ownership, and invariants before proposing control-flow changes. Remove obsolete adapters, dead paths, and workaround wrappers before adding new code.
+2. **Falsification, Sibling Sweep & `[pre-existing]`**:
+   - Sweep all sibling paths (`create/update/start/stop/empty/rollback`), concurrency/crash-recovery/`liveness` (deadlocks/livelocks), and external callers in one pass.
+   - Every blocking finding (`[critical]` / `[major]`) must trace a concrete source call chain (`file:line | trigger & impact | falsification check | root-cause deletion/fix`). Downgrade unverified speculation or style nits to `[minor]`/`[nit]` or omit them.
+   - For diff/PR-scoped reviews, mark untouched legacy issues `[pre-existing]` (or `[pre-existing] [critical]`/`[major]` for core-path P0/P1 defects) so the owning session decides priority.
+3. **Empirical Proof & Benchmark Discipline**:
+   - "Build passed" is not proof. Verify the real built artifact at the user entrypoint with real outputs, DB/persistence readbacks, or Playwright screenshots/traces. Classify results strictly as `VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`, and always end with `Not checked: <blind spots>`.
+   - **Explain the Number (7-Point Benchmark Checklist)**: Never claim perf/latency/memory gains without verifying: (1) same build profile, (2) warm vs cold state, (3) target code executed, (4) realistic input scale, (5) multiple runs + median/tail variance, (6) noise controlled, (7) bottleneck explained (`faster` / `slower` / `no measurable difference` / `inconclusive`).
+
+## 3. Parallel Zero-Anchor Static & Ontology Audit
+Never audit with a single anchored pass. Dispatch fresh, blank-context read-only subagents (`TypeName="self"`, `Model="inherit"`) in parallel:
+
+- **Subagent Read-Only & Zero-Nested Constraints**: Audit subagents must run strictly read-only with `0` nested subagents, no file edits, no builds/tests/network fetches during static passes, and no mutating API calls (`insight_api`, `assessment_api`, `goal_api`, `start_coding_task`). Only the main session harvests findings and dispatches work.
+- **Strict Anti-Anchoring**: `INITIAL_FULL`, `STAGE_2_FULL`, `ONTOLOGY_AUDIT`, and `GLOBAL_REFRAME_DIAGNOSIS` must inspect ONLY source code, tests, build/CI configs, and neutral repository docs (`README`, `AGENTS.md`, `docs/adr/`, neutral goal specs). Never inject `/tmp/existing-insights/`, `/tmp/dismissed-insights/`, prior investigation reports, PR descriptions/comments, coding task self-reported summaries, sibling review outputs, or self-reported pass banners.
+- **Pass A — `INITIAL_FULL` (Full-Repo Cross-File Walkthrough)**:
+  - Open with the resolved branch, base ref, and scope; if there is no pending diff (clean default branch), explicitly fall back to full-repo static walkthrough rather than returning empty.
+  - Trace end-to-end call chains across files: UI / CLI / API entrypoints -> orchestrators / servers -> persistence / adapters / external drivers.
+  - Hunt for silent semantic bugs: cross-file lifecycle mismatches (duplicate writes on retry, stale caches after credential/config change, missing rollback), identity/scope collisions, partial stubs hidden behind mocks, and metric/diagnostic distortion.
+  - Audit test integrity: flag `vacuously true` assertions, weakened assertions, or test seams mocking away failure-prone steps. Respect E2E boundaries (stable-env core normal user flows complementing unit tests; never request meta-tests for test scripts or block on rare timing/env-drift E2E).
+- **Pass B — `ONTOLOGY_AUDIT` (Three-Layer First-Principles Audit)**:
+  1. **Goal-Alignment & Proxy-Gap**: Where have abstractions, proxy metrics, or surface patches drifted from or substituted for the real end goal?
+  2. **Internal Code/Model Ontology**: Enumerate every place where code exists solely to work around an underlying flawed data shape, state machine, or ownership boundary.
+  3. **Greenfield Ideal vs Minimal-Change Trade-off**: Design the optimal from-scratch solution assuming zero legacy baggage, then weigh it against minimal-change & safe ablation for the declared `repo_mode`.
+- **Re-Audit Rounds (`R2+` after PR/follow-up commits)**: Run 3-way verification in parallel — `STAGE_1_FOCUSED` (verify each prior defect ID `VERIFIED_FIXED` vs `STILL_PRESENT` against PR diff + source + one-hop callers + CI check logs, isolated from `STAGE_2_FULL` and cross-model verdicts, emitting `No issues found.` only when all prior IDs are `VERIFIED_FIXED`), `STAGE_2_FULL` (fresh zero-anchor full check for regressions), and a fresh `ONTOLOGY_AUDIT`.
+
+## 4. Pre-Repair `Attack the Premise` & Tiered Circuit Breaker
+Before dispatching fixes or `send_task_message` follow-ups for any non-trivial or cross-round bug:
+1. **Attack the Premise (3 lines)**: Name the shared hidden assumption that both the old implementation and proposed fix rely on, verify it directly against source/runtime, and instruct the coding task to reshape the data model or boundary if the premise fails.
+2. **Root-Cause Triage & Hard Breaker Limits**:
+   - **Class A (Structural Whack-a-Mole)**: Defects cluster around one flawed data shape, state machine, or boundary -> **HALT incremental patching** (hard cap: 3 global rounds). Trigger at most 1 fresh zero-anchor `GLOBAL_REFRAME_DIAGNOSIS` (auditing Goal-Alignment, Internal Code/Model Ontology, and Greenfield Ideal vs `repo_mode` trade-offs, returning `GLOBAL_REFRAME_RECOMMENDED` or `LOCAL_CLOSING_ONLY`, plus shared root cause, simpler global design, patches to revert, and `Not checked:`). If it returns `LOCAL_CLOSING_ONLY`, fall back to Class B. If `GLOBAL_REFRAME_RECOMMENDED`, record the retired route in the task's session memory (`~/memory/default/tasks/...`), instruct the coding task via `send_task_message` to revert local bandaids and reframe the shared root cause, and reset the round counter to Round 1; if Class A recurs after the 1-time reframe quota is spent, halt and escalate without further patching.
+   - **Class B (Isolated Boundary Fix)**: Core architecture is sound -> auto-continue minimal root-cause fixes via `send_task_message` up to `5` rounds, then halt if unresolved.
+   - **Class C (Policy / Contract Ambiguity)**: Blocked on an undecided product trade-off or external contract -> halt and present neutral options.
+   - **Exhausted Quota Rule**: After hitting a breaker limit, never propose shipping broken code as a routine option—only offer halting to record/fix or splitting remaining blockers into tracked follow-ups.
+
+## 5. Real-Environment E2E Acceptance & Greenfield Frontend UX
+- **Real Stack Verification & `run-web-app`**: Start the actual frontend + backend + local/test persistence (mock external third-party networks only at the outer edge) and execute critical normal user flows end-to-end. For UI/HTTP workflows use Playwright; for non-UI runtime/CLI repos require real CLI/process E2E; waive E2E only for pure-docs/non-runtime changes. When Stitch runs local server/browser checks during patrol or PR review, follow the `run-web-app` skill (`start_server.sh`, never edit `/tmp/repos/`, never run `pkill`).
+- **Persistent Reusable Assets**: Every project with a UI or HTTP workflow must maintain durable Playwright assets (`playwright.config.*`, Page Objects, fixtures/factories, specs) committed to the repo and wired into CI.
+- **Complementary Test Boundary & Anti-Cheating**: Unit tests cover pure logic, invalid inputs, error branches, and isolated mocks; E2E tests cover real cross-module flows, error recovery (no duplicate records on retry), reload persistence, and multi-entity/role isolation. Never drop confirmed scope or substitute unrelated test suites as E2E proof.
+- **Post-Fix Retest Lock**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result on a branch/PR hard-blocks merge or task completion until a fresh `VERIFIED` E2E run (Playwright for UI/HTTP; real CLI/process E2E for non-UI runtime) passes on the latest post-fix commit.
+- **Greenfield Frontend UX Redesign & Visual Proof**: Never treat awkward UI as sacred. Whenever interactions are clunky, fragmented, overly technical, or hide critical state/errors, instruct the coding task (or redesign cleanly under greenfield rules while preserving brownfield backend/API contracts unless scoped), capture Playwright screenshots at desktop (`1280x800`) and mobile (`390x844`), inspect them via `view_file`, and assert zero `console.error` / `pageerror` events.
+
+## 6. Trust Inverse-Pyramid, Platform Reuse & AI-Ready Hygiene
+- **Platform Reuse Check**: Before building custom pools, caches, locks, queues, schedulers, or rate limiters, inspect real library versions/source to rule out missing timeouts or swallowed cancellation and prefer official/existing primitives; any new custom infra requires a brief selection rationale (root-cause check, candidates, exact repo path) + ADR + static arch allowlist.
+- **Defect-to-Rule Promotion**: Check `insight_api:list_insights` and workspace memory (`~/memory/default/`) to detect recurring defect classes; whenever a class recurs `>= 2` times, push it to the highest viable layer (**L1 compile/type/narrow API > L2 static lint/arch/ratchet > L3 property/E2E regression > L4 minimal prose**; justify if L1 fails). L2 checks must emit **`[banned] + [replacement] + [example path]`**. Delete redundant L4 prose once enforced.
+- **Legacy Freeze & Comment Hygiene**: Freeze oversized legacy files so ceilings only ratchet down (extract a cohesive collaborator before adding logic). Strip narrative/excuse comments; temporary compromises require `shortcut: ..., upgrade_when: ...`.
+- **Keep Workspace AI-Ready & Neutral**: Maintain clean, objective navigation and goal docs without self-congratulatory pass banners, `OPEN`/`not started` stale markers, or incremental patch essays.
+```
