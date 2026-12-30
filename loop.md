@@ -1,5 +1,7 @@
 # Loops 工作区全局开发规范与自动化体系完整迁移包
 
+> **配套规范与职责分工**：日常问答、需求澄清、调研分析与非代码类复杂交付遵循同仓库根目录的 [`diamond-delivery.md`](./diamond-delivery.md)（`# 钻石 · 目标交付`）；代码 PR 验收与全仓自动化巡检在此基础上叠加 `full-audit-and-e2e` 与 `stitch-delivery-gate` 硬门禁体系（无专用协议时不重复叠加通用席位）。
+
 ## 一、全局置顶偏好（PINNED 级别，每次会话全量注入）
 
 以下 10 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
@@ -34,7 +36,7 @@
 
 ## 二、核心自定义 Skill：`full-audit-and-e2e`（融合 triad-delivery 工程体系）
 
-该 Skill 绑定在全仓审计 Loop（Full-Repo Correctness Audit & E2E Acceptance）上，并将 `lurenyi4/triad-delivery` 的工程体系完整适配为 Stitch Loops 的多子 Agent 工作流，包含 6 大强制模块：
+该 Skill 绑定在全仓审计 Loop（Full-Repo Correctness Audit & E2E Acceptance）上，并将 `lurenyi4/triad-delivery` 的工程体系完整适配为 Stitch Loops 的多子 Agent 工作流（与 [`diamond-delivery.md`](./diamond-delivery.md) 分工衔接：日常问答/澄清/研究/非代码复杂交付走 `diamond-delivery.md`，代码 PR 验收与全仓巡检在此之上叠加本 Skill 与 `stitch-delivery-gate`），包含 6 大强制模块：
 
 ### 模块 1：角色隔离、Idle-Only 与解耦 `repo_mode`
 
@@ -50,6 +52,7 @@
 - **Type & Boundary Discipline**：在系统边界做校验与解析，内部让非法状态在类型/API 层不可表示。
 - **Falsification、Sibling Sweep 与 `[pre-existing]` 标注**：单轮遍历所有兄弟路径、并发/崩溃恢复/活性与外部调用方；所有阻断级问题（`[critical]` / `[major]`）必须给出真实源码调用链（`file:line | trigger & impact | falsification check | root-cause deletion/fix`）；Diff/PR 审查中未触及的存量问题标 `[pre-existing]`。
 - **实证纪律与 7 点基准检查清单（Explain the Number）**：构建通过不等于证明，必须从用户入口实测并按 `VERIFIED` / `NOT VERIFIED` / `INCONCLUSIVE` 分级且以 `Not checked: <盲区>` 结尾；性能宣称须满足 7 点基准检查。
+- **时效性事实与依赖库主动联网核验**：涉及有时效性的事实、外部规范或第三方依赖库选型/用法时，主动联网核查当前权威一手资料、实际源码、版本、发布/更新日期与适用条件；若可靠一手来源存在未决冲突，列出来源与差异并将相关结论标记为 `INCONCLUSIVE`，严禁静默择一或采信过期资料。
 
 ### 模块 3：并行零锚点静态与本体审计（Parallel Zero-Anchor Static & Ontology Audit）
 
@@ -57,8 +60,8 @@
 
 - **严格反锚点（Anti-Anchoring）**：审查子 Agent 只能看源码、测试、构建/CI 配置和中性仓库文档，严禁注入已有/已驳回 Task、历史调查报告、PR 描述与评论、Coding Task 自述总结或兄弟审查输出。
 - **Pass A — `INITIAL_FULL`**：全仓跨文件端到端走查（若无待合入 Diff 则显式退化为全仓走查），专猎跨文件生命周期失配、身份/租户作用域碰撞、Mock 掩盖的半成品 Stub 与测试真实性问题。
-- **Pass B — `ONTOLOGY_AUDIT`**：三层第一性原理本体审计（1. Goal-Alignment、Proxy-Gap 与**设计承诺到用户入口的兑现核对 Spec-to-Entrypoint Wiring Check**——若仓库存在权威设计文档如 `docs/`、ADR、核心路线图/规格且改动触及用户面向表层，须核验文档承诺与新增后端/核心能力已真实接通至用户可达入口并清理遗留脚手架/桩代码，杜绝半成品滞留底层；2. Internal Code/Model Ontology；3. Greenfield Ideal vs Minimal-Change Trade-off）。
-- **复审轮次（R2+）**：并行跑 3 路验证：`STAGE_1_FOCUSED`（对照 Diff/源码/一跳调用方/本地验证日志逐条核验旧缺陷 ID，仅全部修复才输出 `No issues found.`）+ 全新 `STAGE_2_FULL` + 全新 `ONTOLOGY_AUDIT`。
+- **Pass B — `ONTOLOGY_AUDIT`**：**每一轮本体审计都必须重新开全新空白席，直接从 Ultimate Goal（最终目标）重判偏离，而非复用上一轮审计清单**；执行三层第一性原理本体审计（1. Goal-Alignment、Proxy-Gap 与**设计承诺到用户入口的兑现核对 Spec-to-Entrypoint Wiring Check**——若仓库存在权威设计文档如 `docs/`、ADR、核心路线图/规格且改动触及用户面向表层，须核验文档承诺与新增后端/核心能力已真实接通至用户可达入口并清理遗留脚手架/桩代码，杜绝半成品滞留底层；2. Internal Code/Model Ontology；3. Greenfield Ideal vs Minimal-Change Trade-off）。
+- **复审轮次（R2+）**：并行跑 3 路验证：`STAGE_1_FOCUSED`（对照 Diff/源码/一跳调用方/本地验证日志逐条核验旧缺陷 ID，仅全部修复才输出 `No issues found.`）+ 全新 `STAGE_2_FULL` + **全新空白席 `ONTOLOGY_AUDIT`（从 Ultimate Goal 重判偏离，不复用旧清单）**。
 
 ### 模块 4：修前“攻击前提”与分级熔断器（Attack the Premise & Tiered Circuit Breaker）
 
@@ -67,11 +70,14 @@
   - **Class A（结构性打地鼠）**：停止增量补丁（全局上限 3 轮），触发至多 1 次全新零锚点 `GLOBAL_REFRAME_DIAGNOSIS`；若需全局重构则回退局部补丁并从根因重塑且轮次重置为 R1；1 次配额耗尽后仍复发则熔断升级人工。
   - **Class B（孤立边界修复）**：自动连续修复上限 5 轮，超限熔断。
   - **Class C（策略/契约歧义）**：立即停止并提供中性选项。
+- **可观察进展（Observable Progress）与连续 2 轮无进展熔断**：**可观察进展**指新增有效证据以确认/排除假设、缩窄真实反例、关闭经验证的重大缺陷，或证明确切结果改善（换评审、反复跑无新信息的相同检查、改措辞或降低验收均不算进展）；若**连续 2 轮没有可观察进展**，立即停止盲目重试，切换有辨别力的验证路径或携带阻塞点、影响与最小待决项升级人工（专用流程更严格的熔断线优先）。
 - **配额耗尽铁律**：绝不把“带着已知坏代码上线”作为常规选项。
 
 ### 模块 5：真实环境 E2E 验收与绿地前端 UX
 
 启动真实前端 + 后端 + 持久化，跑通核心路径；除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）子 Agent 扮演真实人类用户**，**从零状态真实入口（未登录态 / 首次打开着陆页 / 首次 CLI 调用）出发**，通过真实浏览器（或 CLI 入口）走完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），**严禁通过注入内部状态/Token 或直跳深层子路由跳过真实入口并冒充全链路 E2E**，捕获跨步骤集成断点，杜绝“单功能各自通过、完整主链路断裂”；**仓库级 `verify:coldstart` 冷启动冒烟（Clean Artifact / Cold-Start Packaging Smoke）**：每个业务/应用仓库均须提供仓库级 `verify:coldstart` 脚本（如 `package.json` 接入 `scripts/smoke-coldstart.mjs`），仅复制构建交付产物与生产清单至仓库外隔离临时目录（或启动全新非 root 容器），安装纯生产依赖、以生产模式启动，校验健康检查（`200`）、静态 Web 入口（`200`）与未鉴权受保护接口（`401`），并在结束后干净清理；持久化 Playwright 资产（配置、POM、Fixtures、Specs）至仓库并接入本地验证脚本/命令（不依赖远程 GitHub Actions CI/CD 执行）；**单测与 E2E 互补 + 强制确定性负例/边界反例测试**：每个新功能或缺陷修复必须在仓库测试套件中包含确定性负例/边界反例测试，覆盖 `0` 与 falsy/`||` 回退（数值比率/计数改用 `??`）、空或畸形 HTTP `200` 的 fail-closed 处理、`false` 状态保留（不被 UI/API 吞掉）及既有文件/标记/请求头冲突处理，CR 驳回缺少负例反例测试的 PR；**修后重测锁与 SHA 绑定交付门禁**：`NOT_VERIFIED`/`INCONCLUSIVE` 或未通过 `/home/stitch/.local/bin/stitch-delivery-gate verify --repo <owner/repo> --sha <head_sha>`（输出 `GATE_PASS`，5 项 `tests`/`e2e`/`coldstart`/`seat_evidence`/`seat_ontology` = `PASS`，新提交自动令旧 SHA 失效）均须保持 PR 为 Draft 状态并硬阻塞转正式/合并；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
+
+- **3 条件硬通过门槛（3-Condition Pass Gate）**：实质交付与代码 PR 必须同时满足三项才可宣布通过并转正式/合并：(1) 两名独立空白席对同一最终冻结候选明确给出 `APPROVED`；(2) 已证实且未闭环的 P0/P1（`critical`/`major`）为 0 且无未决重大反例；(3) 该阶段所有必要验收证据均对当前精确候选有效（代码 PR 须通过 `stitch-delivery-gate verify --repo <owner/repo> --sha <head_sha>` 输出 `GATE_PASS`）。
 
 ### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
 
@@ -210,6 +216,8 @@ metadata:
 
 # Full-Repo Correctness, Ontology Audit & E2E Acceptance
 
+> **Companion Spec & Division of Labor**: Daily Q&A, requirement clarification, research, and non-code complex deliveries follow [`diamond-delivery.md`](./diamond-delivery.md) (`# 钻石 · 目标交付`); code PR acceptance and full-repo patrols layer `full-audit-and-e2e` + `stitch-delivery-gate` on top without duplicating generic seats when a dedicated protocol already applies.
+
 ## 1. Execution Model, Idle-Only & Repo Mode
 1. **Role Separation (Patrol vs Coding Task vs PR Review)**:
    - **Patrol / Loop Sessions (`tasks/loop/...`)**: Strictly read-only on repositories (`clone_repository`, `gh_read_only`). Output Loop insights, solutions, and metric points via `system-workflow`. Respect Loop autonomy by goal type: for audit/improvement Loops (`CREATE_SUGGESTIONS`), keep insights/solutions for explicit user approval; for `CREATE_ASSETS` Loops (`<Goal ID>`), let solution creation auto-trigger `intakes/start_task/<assessment_id>` (dispatch via `weaver_inbox_send` only if no auto-kickoff occurs, checking active tasks and `~/memory/default/tasks/` first to avoid duplicates).
@@ -232,6 +240,8 @@ metadata:
 3. **Empirical Proof & Benchmark Discipline**:
    - "Build passed" is not proof. Verify the real built artifact at the user entrypoint with real outputs, DB/persistence readbacks, or Playwright screenshots/traces. Classify results strictly as `VERIFIED`, `NOT VERIFIED`, or `INCONCLUSIVE`, and always end with `Not checked: <blind spots>`.
    - **Explain the Number (7-Point Benchmark Checklist)**: Never claim perf/latency/memory gains without verifying: (1) same build profile, (2) warm vs cold state, (3) target code executed, (4) realistic input scale, (5) multiple runs + median/tail variance, (6) noise controlled, (7) bottleneck explained (`faster` / `slower` / `no measurable difference` / `inconclusive`).
+4. **Live Primary Sources & Version Verification**:
+   - For time-sensitive facts, external specs, or third-party libraries, actively search the web for current authoritative primary sources and actual library source code, verifying versions, release/update dates, and applicability conditions. If reliable primary sources conflict and cannot be resolved by authorized testing, list the sources and discrepancies, explain the impact, and mark affected conclusions `INCONCLUSIVE` rather than silently picking one or relying on stale docs.
 
 ## 3. Parallel Zero-Anchor Static & Ontology Audit
 Never audit with a single anchored pass. Dispatch fresh, blank-context read-only subagents (`TypeName="self"`, `Model="inherit"`) in parallel:
@@ -244,10 +254,11 @@ Never audit with a single anchored pass. Dispatch fresh, blank-context read-only
   - Hunt for silent semantic bugs: cross-file lifecycle mismatches (duplicate writes on retry, stale caches after credential/config change, missing rollback), identity/scope collisions, partial stubs hidden behind mocks, and metric/diagnostic distortion.
   - Audit test integrity: flag `vacuously true` assertions, weakened assertions, or test seams mocking away failure-prone steps. Respect E2E boundaries (stable-env core normal user flows complementing unit tests; never request meta-tests for test scripts or block on rare timing/env-drift E2E).
 - **Pass B — `ONTOLOGY_AUDIT` (Three-Layer First-Principles Audit)**:
+  - **Fresh Blank Seat Every Round**: Every ontology audit round MUST open a **fresh blank seat** re-evaluating drift directly from the **Ultimate Goal** rather than reusing a prior audit checklist.
   1. **Goal-Alignment, Proxy-Gap & Spec-to-Entrypoint Wiring Check**: Where have abstractions, proxy metrics, or surface patches drifted from or substituted for the real end goal? When authoritative design documents (`docs/`, ADRs, core roadmaps/specs) exist and changes touch user-facing surfaces, verify that documented commitments and newly added backend/core capabilities are genuinely wired to user-reachable entry points and that legacy scaffolding/stubs are cleaned up, preventing half-finished work from sitting idle in lower layers.
   2. **Internal Code/Model Ontology**: Enumerate every place where code exists solely to work around an underlying flawed data shape, state machine, or ownership boundary.
   3. **Greenfield Ideal vs Minimal-Change Trade-off**: Design the optimal from-scratch solution assuming zero legacy baggage, then weigh it against minimal-change & safe ablation for the declared `repo_mode`.
-- **Re-Audit Rounds (`R2+` after PR/follow-up commits)**: Run 3-way verification in parallel — `STAGE_1_FOCUSED` (verify each prior defect ID `VERIFIED_FIXED` vs `STILL_PRESENT` against PR diff + source + one-hop callers + local verification logs (build/lint/typecheck/tests/E2E), isolated from `STAGE_2_FULL` and cross-model verdicts, emitting `No issues found.` only when all prior IDs are `VERIFIED_FIXED`), `STAGE_2_FULL` (fresh zero-anchor full check for regressions), and a fresh `ONTOLOGY_AUDIT`.
+- **Re-Audit Rounds (`R2+` after PR/follow-up commits)**: Run 3-way verification in parallel — `STAGE_1_FOCUSED` (verify each prior defect ID `VERIFIED_FIXED` vs `STILL_PRESENT` against PR diff + source + one-hop callers + local verification logs (build/lint/typecheck/tests/E2E), isolated from `STAGE_2_FULL` and cross-model verdicts, emitting `No issues found.` only when all prior IDs are `VERIFIED_FIXED`), `STAGE_2_FULL` (fresh zero-anchor full check for regressions), and a **fresh blank-seat `ONTOLOGY_AUDIT`** (re-evaluating drift from the Ultimate Goal without reusing prior audit checklists).
 
 ## 4. Pre-Repair `Attack the Premise` & Tiered Circuit Breaker
 Before dispatching fixes or `send_task_message` follow-ups for any non-trivial or cross-round bug:
@@ -256,6 +267,7 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial o
    - **Class A (Structural Whack-a-Mole)**: Defects cluster around one flawed data shape, state machine, or boundary -> **HALT incremental patching** (hard cap: 3 global rounds). Trigger at most 1 fresh zero-anchor `GLOBAL_REFRAME_DIAGNOSIS` (auditing Goal-Alignment, Internal Code/Model Ontology, and Greenfield Ideal vs `repo_mode` trade-offs, returning `GLOBAL_REFRAME_RECOMMENDED` or `LOCAL_CLOSING_ONLY`, plus shared root cause, simpler global design, patches to revert, and `Not checked:`). If it returns `LOCAL_CLOSING_ONLY`, fall back to Class B. If `GLOBAL_REFRAME_RECOMMENDED`, record the retired route in the task's session memory (`~/memory/default/tasks/...`), instruct the coding task via `send_task_message` to revert local bandaids and reframe the shared root cause, and reset the round counter to Round 1; if Class A recurs after the 1-time reframe quota is spent, halt and escalate without further patching.
    - **Class B (Isolated Boundary Fix)**: Core architecture is sound -> auto-continue minimal root-cause fixes via `send_task_message` up to `5` rounds, then halt if unresolved.
    - **Class C (Policy / Contract Ambiguity)**: Blocked on an undecided product trade-off or external contract -> halt and present neutral options.
+   - **Observable Progress & 2-Round Stall Stop**: **Observable progress** means new valid evidence confirming/ruling out a hypothesis, narrowing a real counterexample, closing a verified major defect, or proving concrete outcome improvement (swapping reviewers, re-running identical checks without new information, rewording, or weakening acceptance criteria does NOT count). After **2 consecutive rounds without observable progress**, halt blind retries and switch to a more discriminating verification path or escalate with the blocker, impact, and minimal blocking decision (stricter dedicated-protocol breaker limits take precedence).
    - **Exhausted Quota Rule**: After hitting a breaker limit, never propose shipping broken code as a routine option—only offer halting to record/fix or splitting remaining blockers into tracked follow-ups.
 
 ## 5. Real-Environment E2E Acceptance & Greenfield Frontend UX
@@ -264,7 +276,7 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial o
 - **Repo-Level `verify:coldstart` Clean Artifact / Cold-Start Packaging Smoke**: Every business/application repository MUST provide a repo-level `verify:coldstart` script (e.g., `scripts/smoke-coldstart.mjs` wired in `package.json`) that copies only built deliverables + production manifests into an isolated temporary directory outside the repo (or boots a fresh non-root container), installs prod-only dependencies, boots in production mode, verifies health (`200`), static web entrypoint (`200`), and unauthenticated protected endpoint (`401`), and tears down cleanly.
 - **Persistent Reusable Assets**: Every project with a UI or HTTP workflow must maintain durable Playwright assets (`playwright.config.*`, Page Objects, fixtures/factories, specs) committed to the repo and runnable via local verification commands/scripts (without requiring remote GitHub Actions CI/CD execution).
 - **Complementary Test Boundary, Mandatory Deterministic Negative/Boundary Counterexamples & Anti-Cheating**: Unit tests cover pure logic, invalid inputs, error branches, and isolated mocks; E2E tests cover real cross-module flows, error recovery (no duplicate records on retry), reload persistence, and multi-entity/role isolation. Never drop confirmed scope or substitute unrelated test suites as E2E proof. Every new feature or bug fix MUST include deterministic negative/boundary counterexample tests in the repo test suite covering: (1) `0` vs falsy/`||` fallback (using `??` instead of `||` for numeric rates/counts), (2) empty or malformed HTTP `200` fail-closed handling, (3) `false` state preservation (not swallowed by UI/API), and (4) existing file/marker/header collision handling. **Code Review rejects PRs lacking deterministic negative counterexamples.**
-- **Post-Fix Retest Lock & SHA-Bound Delivery Gate**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result, or missing `GATE_PASS` from `/home/stitch/.local/bin/stitch-delivery-gate verify --repo <owner/repo> --sha <head_sha>` (requiring `tests`, `e2e`, `coldstart`, `seat_evidence`, `seat_ontology` = `PASS` bound to `<owner/repo>@<head_sha>`, with any new commit automatically invalidating prior SHA approvals), requires keeping the PR in **Draft** status and hard-blocks marking it Ready for review, merging, or completing the task until a fresh `VERIFIED` run and `GATE_PASS` pass on the latest post-fix commit (autonomously close/withdraw any stale or superseded Draft PRs).
+- **Post-Fix Retest Lock, 3-Condition Pass Gate & SHA-Bound Delivery Gate**: Substantive deliveries and code PRs may only pass when **all 3 conditions** hold simultaneously: (1) both independent blank seats explicitly `APPROVED` the same frozen candidate, (2) `0` confirmed open P0/P1 (`critical`/`major`) findings and no unresolved major counterexamples, and (3) all required acceptance evidence is valid for the exact candidate (and for code PRs, `/home/stitch/.local/bin/stitch-delivery-gate verify --repo <owner/repo> --sha <head_sha>` outputs `GATE_PASS`, requiring `tests`, `e2e`, `coldstart`, `seat_evidence`, `seat_ontology` = `PASS` bound to `<owner/repo>@<head_sha>`, with any new commit automatically invalidating prior SHA approvals). Any `NOT_VERIFIED` or `INCONCLUSIVE` E2E result, missing `GATE_PASS`, or failure of any of the 3 conditions requires keeping the PR in **Draft** status and hard-blocks marking it Ready for review, merging, or completing the task until a fresh `VERIFIED` run and `GATE_PASS` pass on the latest post-fix commit (autonomously close/withdraw any stale or superseded Draft PRs).
 - **Greenfield Frontend UX Redesign & Visual Proof**: Never treat awkward UI as sacred. Whenever interactions are clunky, fragmented, overly technical, or hide critical state/errors, instruct the coding task (or redesign cleanly under greenfield rules while preserving brownfield backend/API contracts unless scoped), capture Playwright screenshots at desktop (`1280x800`) and mobile (`390x844`), inspect them via `view_file`, and assert zero `console.error` / `pageerror` events.
 
 ## 6. Trust Inverse-Pyramid, Platform Reuse & AI-Ready Hygiene
