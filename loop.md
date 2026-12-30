@@ -1,6 +1,6 @@
 # Loops 工作区全局开发规范与自动化体系完整迁移包
 
-> **配套规范与职责分工**：日常问答、需求澄清、调研分析与非代码类复杂交付遵循同仓库根目录的 [`diamond-delivery.md`](./diamond-delivery.md)（`# 钻石 · 目标交付`）；代码 PR 验收与全仓自动化巡检在此基础上叠加 `full-audit-and-e2e` 与 `stitch-delivery-gate` 硬门禁体系（无专用协议时不重复叠加通用席位）。
+> **配套规范与职责分工**：日常问答、需求澄清、调研分析与非代码类复杂交付遵循同仓库根目录的 [`diamond-delivery.md`](./diamond-delivery.md)（`# 钻石 · 目标交付`）；代码 PR 验收与全仓自动化巡检在此基础上叠加 `full-audit-and-e2e` 与 `stitch-delivery-gate` 硬门禁体系（已有专用协议时不重复叠加通用席位）。
 
 ## 一、全局置顶偏好（PINNED 级别，每次会话全量注入）
 
