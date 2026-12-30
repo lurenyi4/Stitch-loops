@@ -7,18 +7,19 @@
 1. **自主技术与架构决策**
    - 规则：所有技术选型、架构调整、重构与清理均自主决策并推进（“能自己决策的就别找我”），仅在涉及重大产品方向或外部不可逆契约时才请示用户。
 2. **Coding Task 完成后沙盒全量本地验证 + 彻底 CR 直接准入与合并（不依赖 GitHub Actions CI/CD）**
-   - 规则：编码任务完成后**不等待、不依赖 GitHub Actions CI/CD**，统一以**沙盒全量本地验证**（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E）+ **彻底 Code Review（实现与证据席 Evidence/Implementation Seat + 本体与真值接地席 Ontology & Truth-Grounding Seat）**作为唯一权威的准入与合并门禁；阶段性或未完成验收的 PR 须保持 Draft 状态，严禁提前合并（见第 10 条）；本地全量验证与彻底 CR 全部通过后，转为正式 PR（Ready for review），并在仓库权限允许时直接自动合并至 `main`（或默认分支；仅当显式要求人工合并时保持 Ready 等待合并）。
+   - 规则：编码任务完成后**不等待、不依赖 GitHub Actions CI/CD**，统一以**沙盒全量本地验证**（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E，以及**最终交付产物冷启动冒烟**——不止验证开发模式启动，必须验证真实打包产物在脱离源码/开发环境后的干净冷启动，如全新容器冷启动含完整数据库迁移、发布压缩包解压 + 生产依赖启动或独立可执行文件/CLI 二进制）+ **彻底 Code Review（实现与证据席 Evidence/Implementation Seat + 本体与真值接地席 Ontology & Truth-Grounding Seat）**作为唯一权威的准入与合并门禁；其中**本体与真值接地席**在仓库存在权威设计文档（`docs/`、ADR、核心路线图/规格文档）且改动涉及用户面向表层时，必须执行**设计承诺到用户入口的兑现核对（Spec-to-Entrypoint Wiring Check）**，验证文档承诺或新增后端/核心能力已真实接通至用户可达入口并清理遗留脚手架/桩代码，严防半成品滞留在底层；阶段性或未完成验收的 PR 须保持 Draft 状态，严禁提前合并（见第 10 条）；本地全量验证与彻底 CR 全部通过后，转为正式 PR（Ready for review），并在仓库权限允许时直接自动合并至 `main`（或默认分支；仅当显式要求人工合并时保持 Ready 等待合并）。
 3. **按 Loop 类型区分自治级别**
    - 核心目标 / 从零构建类 Loop（Build-to-Target）：自治级别设为 `CREATE_ASSETS`，核心目标未完成时发现缺口自动推进为 Coding Task 与 PR，无需等待人工确认。
    - 改良 / 优化 / 审计类 Loop（Improvement / Audit）（如 Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）：自治级别设为 `CREATE_SUGGESTIONS`，仅产出 Task 与 Solution 供用户显式审批后再执行。
    - 例外说明：Full-Repo Correctness Audit & E2E Acceptance（全仓正确性审计与 E2E 验收）属于工程兜底与门禁执行 Loop，当前工作区设为 `CREATE_ASSETS`（自动派发修复）。单个项目若有特殊要求，以项目级偏好覆盖为准。
 4. **所有 Loop 必须基于最新活跃分支 / 最新 Open PR Head 检查**
    - 规则：所有 Loop 巡检与指标度量均须先通过 GitHub 查询最新活跃分支或最新 Open PR 的 Head（含历史遗留栈式 PR 顶部），严禁只检查 main。
-5. **所有 Loop 仅在目标仓库空闲（Idle-Only）时检查 + 动态链式触发器**
+5. **所有 Loop 仅在目标仓库空闲（Idle-Only）时检查 + 动态链式触发器 + 防体验走查饥饿**
    - 规则：开始审计前先检查是否有活跃 Coding Task；若有，跳过本次审计并把编码任务完成事件触发器动态挂载到最新的 Coding Task 上，待其完成后再触发，避免开发进行中产生误报或分支冲突。
+   - **防体验走查饥饿（Anti-Starvation）**：若目标仓库持续处于连续开发波次中，导致建议/体验类 Loop 反复被跳过，必须在阶段性里程碑或每 N 个开发波次/收口轮次强制触发一次冷启动真实人类用户走查，确保 UX 与端到端体验回归永不无限期饥饿。
 6. **全项目强制 Playwright 真实 E2E 验收 + 前端绿地 UX 重设计**
    - 所有含 UI / HTTP 流程的项目必须具备真实环境下的 Playwright 端到端验收，且将可复用 E2E 资产（配置、Page Objects、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行（非 UI 运行时/CLI 项目须有真实 CLI/进程 E2E）；不等待也不依赖远程 GitHub Actions CI/CD 执行作为验收或合并前提。
-   - **彻底全链路真实用户走查**：除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）的子 Agent 扮演真实人类用户**，通过真实浏览器（或 CLI 入口）串联跑完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），严防“每个单功能单独看都通、串成完整主链路却出现集成断点”的假通过。
+   - **彻底全链路真实用户走查（冷启动禁止跳步）**：除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）的子 Agent 扮演真实人类用户**，**从零状态真实入口（未登录态 / 首次打开着陆页 / 首次 CLI 调用）出发**，通过真实浏览器（或 CLI 入口）串联跑完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验）；**严禁通过注入内部状态/Token 或直跳深层子路由来跳过真实入口并将其冒充为全链路 E2E**，严防“每个单功能单独看都通、串成完整主链路却出现集成断点”的假通过。
    - 无论后端处于 greenfield 还是 brownfield 模式，前端 UI/UX 一律适用绿地重设计原则：只要交互笨拙、割裂、过度技术化或隐藏关键状态，直接按最佳体验重构（不破坏既有后端契约，除非明确要求）。
 7. **所有仓库的 PR 只允许直接提到 main**
    - 规则：禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设置为 feature 分支；所有新 PR 与更新 PR 必须直接以 `main` 为目标分支（若前序 PR 尚未合入，按第 9 条继续推进，不阻塞后续波次）。
@@ -37,7 +38,7 @@
 
 - **角色隔离**：
   - 巡检 / Loop 会话：对本地克隆仓库严格只读，不直接修改/提交/回滚代码；按 Loop 自治级别产出 Task/Solution 与指标点。
-  - Coding Task 会话：同样不直接手改克隆目录，而是把 §2、§5、§6 的工程/E2E/UX/卫生要求完整编码进下发给编码 Agent 的指令中；阶段性或未完成验收的 PR 先以 Draft 形式提出（防止误合并），过期或已被替代的 Draft PR 自主撤回/关闭；PR 产出后**不等待、不依赖 GitHub Actions CI/CD**，而是以沙盒全量本地验证（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E）与彻底 CR（实现与证据席 + 本体与真值接地席，审查描述、Diff 与 Review 评论）作为权威准入与合并门禁，全部验证通过后转为正式 PR（Ready for review），并在权限允许时直接自动合并至 `main`（若显式要求人工合并则保持 Ready 等待合并）。
+  - Coding Task 会话：同样不直接手改克隆目录，而是把 §2、§5、§6 的工程/E2E/UX/卫生要求完整编码进下发给编码 Agent 的指令中；阶段性或未完成验收的 PR 先以 Draft 形式提出（防止误合并），过期或已被替代的 Draft PR 自主撤回/关闭；PR 产出后**不等待、不依赖 GitHub Actions CI/CD**，而是以沙盒全量本地验证（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E，及最终交付产物脱离源码/开发环境的冷启动冒烟）与彻底 CR（实现与证据席 + 本体与真值接地席，含权威设计文档承诺与新增后端/核心能力到用户可达入口的兑现核对及遗留脚手架/桩代码清理检查，并审查描述、Diff 与 Review 评论）作为权威准入与合并门禁，全部验证通过后转为正式 PR（Ready for review），并在权限允许时直接自动合并至 `main`（若显式要求人工合并则保持 Ready 等待合并）。
 - **Idle-Only 与最新分支解析**：先查活跃 Coding Task；忙碌则挂载完成事件触发器到后台独立任务会话并提前结束本次 Loop 运行；空闲时拉取最新活跃分支/Open PR Head 进行审计。
 - **解耦 `repo_mode`（默认全项目 `greenfield`）**：根据全局置顶偏好第 8 条，当前所有项目均视为绿地/新项目，后端/数据/架构与前端 UX 统一适用 `greenfield` 规则（允许大段删改重构，不留向后兼容垫片）；仅当后续显式接入存量生产项目时，才对后端/API 契约启用 `brownfield` 最小改动模式。
 
@@ -54,7 +55,7 @@
 
 - **严格反锚点（Anti-Anchoring）**：审查子 Agent 只能看源码、测试、构建/CI 配置和中性仓库文档，严禁注入已有/已驳回 Task、历史调查报告、PR 描述与评论、Coding Task 自述总结或兄弟审查输出。
 - **Pass A — `INITIAL_FULL`**：全仓跨文件端到端走查（若无待合入 Diff 则显式退化为全仓走查），专猎跨文件生命周期失配、身份/租户作用域碰撞、Mock 掩盖的半成品 Stub 与测试真实性问题。
-- **Pass B — `ONTOLOGY_AUDIT`**：三层第一性原理本体审计（1. Goal-Alignment & Proxy-Gap；2. Internal Code/Model Ontology；3. Greenfield Ideal vs Minimal-Change Trade-off）。
+- **Pass B — `ONTOLOGY_AUDIT`**：三层第一性原理本体审计（1. Goal-Alignment、Proxy-Gap 与**设计承诺到用户入口的兑现核对 Spec-to-Entrypoint Wiring Check**——若仓库存在权威设计文档如 `docs/`、ADR、核心路线图/规格且改动触及用户面向表层，须核验文档承诺与新增后端/核心能力已真实接通至用户可达入口并清理遗留脚手架/桩代码，杜绝半成品滞留底层；2. Internal Code/Model Ontology；3. Greenfield Ideal vs Minimal-Change Trade-off）。
 - **复审轮次（R2+）**：并行跑 3 路验证：`STAGE_1_FOCUSED`（对照 Diff/源码/一跳调用方/本地验证日志逐条核验旧缺陷 ID，仅全部修复才输出 `No issues found.`）+ 全新 `STAGE_2_FULL` + 全新 `ONTOLOGY_AUDIT`。
 
 ### 模块 4：修前“攻击前提”与分级熔断器（Attack the Premise & Tiered Circuit Breaker）
@@ -68,7 +69,7 @@
 
 ### 模块 5：真实环境 E2E 验收与绿地前端 UX
 
-启动真实前端 + 后端 + 持久化，跑通核心路径；除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）子 Agent 扮演真实人类用户**，通过真实浏览器（或 CLI 入口）走完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），捕获跨步骤集成断点，杜绝“单功能各自通过、完整主链路断裂”；持久化 Playwright 资产（配置、POM、Fixtures、Specs）至仓库并接入本地验证脚本/命令（不依赖远程 GitHub Actions CI/CD 执行）；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 须保持 PR 为 Draft 状态并硬阻塞转正式/合并，直到最新 Commit 实测 `VERIFIED` 且通过彻底 CR 后再转为 Ready for review 并在权限允许时直接合入 `main`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
+启动真实前端 + 后端 + 持久化，跑通核心路径；除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）子 Agent 扮演真实人类用户**，**从零状态真实入口（未登录态 / 首次打开着陆页 / 首次 CLI 调用）出发**，通过真实浏览器（或 CLI 入口）走完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），**严禁通过注入内部状态/Token 或直跳深层子路由跳过真实入口并冒充全链路 E2E**，捕获跨步骤集成断点，杜绝“单功能各自通过、完整主链路断裂”；**最终交付产物冷启动冒烟（Clean Artifact / Cold-Start Packaging Smoke）**：除开发模式启动外，必须验证真实打包交付产物在脱离源码/开发环境后的干净冷启动（如全新容器冷启动含完整数据库迁移、发布压缩包解压 + 生产依赖启动或独立可执行文件/CLI 二进制）；持久化 Playwright 资产（配置、POM、Fixtures、Specs）至仓库并接入本地验证脚本/命令（不依赖远程 GitHub Actions CI/CD 执行）；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 须保持 PR 为 Draft 状态并硬阻塞转正式/合并，直到最新 Commit 实测 `VERIFIED` 且通过彻底 CR 后再转为 Ready for review 并在权限允许时直接合入 `main`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
 
 ### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
 
@@ -101,6 +102,7 @@
 
 - **定时触发器**：每 6 小时执行一次全仓扫描（Cron：`0 */6 * * * UTC`）。
 - **事件触发器（Idle-Only 动态链）**：若某仓库有活跃 Coding Task，跳过审计并挂载编码任务完成事件触发器；若仓库空闲，确认 Skill 为最新（必要时回读工作区文件 `skills/full-audit-and-e2e.md`），比对最新活跃分支 / Open PR Head SHA 与已审计 SHA 账本，仅当有新提交时才执行 `full-audit-and-e2e` 全套审计。
+- **防体验走查饥饿（Anti-Starvation）**：跟踪处于连续开发波次而被反复跳过建议/体验类 Loop 的仓库；在阶段性里程碑或每 N 个开发波次/收口轮次，必须强制触发一次冷启动真实人类用户走查（从零状态真实入口出发），防止 UX 与端到端体验回归长期饥饿。
 - **闭环动作**：更新 Tasks 与 3 项指标点、按 §4/§1.1 去重派发修复任务、向发起对话汇报摘要（无新提交时保持静默，不发空汇报）。
 
 ## 四、跨仓库实战硬规范与避坑清单（全局通用）
@@ -128,11 +130,11 @@
 A. 写入全局置顶偏好（始终生效，全部标注为用户直接要求）：
 
 1. 所有技术与架构决策均自主决定并推进，无需就细节向我确认（"能自己决策的就别找我"）。
-2. 编码任务完成后不等待、不依赖 GitHub Actions CI/CD，以沙盒全量本地验证（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E）+ 彻底 Code Review（实现与证据席 + 本体与真值接地席）作为权威准入与合并门禁；阶段性或未完成验收的 PR 保持 Draft 状态严禁提前合并，本地验证与彻底 CR 全部通过后转为正式 PR（Ready for review），并在仓库权限允许时直接自动合并到 main/默认分支（如显式要求人工合并则保持 Ready 等待我合并）。
+2. 编码任务完成后不等待、不依赖 GitHub Actions CI/CD，以沙盒全量本地验证（构建、Lint、类型检查、单元/集成测试、Playwright E2E / CLI E2E，以及最终交付产物脱离源码/开发环境的冷启动冒烟——如全新容器冷启动含完整数据库迁移、发布压缩包解压 + 生产依赖启动或独立可执行文件/CLI 二进制）+ 彻底 Code Review（实现与证据席 + 本体与真值接地席；当仓库存在权威设计文档如 docs/、ADR、核心路线图/规格且改动涉及用户面向表层时，本体与真值接地席必须核对文档承诺与新增后端/核心能力已真实接通至用户可达入口并清理遗留脚手架/桩代码，杜绝半成品滞留底层）作为权威准入与合并门禁；阶段性或未完成验收的 PR 保持 Draft 状态严禁提前合并，本地验证与彻底 CR 全部通过后转为正式 PR（Ready for review），并在仓库权限允许时直接自动合并到 main/默认分支（如显式要求人工合并则保持 Ready 等待我合并）。
 3. 按 Loop 类型区分自治级别：核心目标 / 从零构建类 Loop 在核心目标未完成前设为 CREATE_ASSETS，发现缺口自动推进为编码任务与 PR；改良 / 优化 / 审计类 Loop（Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）保持 CREATE_SUGGESTIONS，产出建议待我显式审批。
 4. 所有 Loop 检查与指标度量必须针对最新活跃分支或最新 Open PR Head（含历史遗留栈式 PR 顶部），而非只检查 main。
-5. 所有 Loop 仅在目标仓库空闲（无活跃编码任务）时执行检查；若仓库正在开发中，动态将编码任务完成事件触发器挂载到最新编码任务上，避免并行误报。
-6. 所有含 UI / HTTP 流程的项目必须使用 Playwright 进行真实端到端验收（非 UI 运行时 / CLI 项目须有真实 CLI/进程 E2E），并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行，不等待也不依赖远程 GitHub Actions CI/CD；且 E2E 验收必须彻底——除单功能/自动化 E2E Specs 外，必须派发无历史上下文（blank-context）的子 Agent 扮演真实人类用户，通过真实浏览器（或 CLI 入口）走完完整端到端核心业务旅程（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），严防“单功能各自通过、串联主链路却失败”的集成断点；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
+5. 所有 Loop 仅在目标仓库空闲（无活跃编码任务）时执行检查；若仓库正在开发中，动态将编码任务完成事件触发器挂载到最新编码任务上，避免并行误报；同时落实防体验走查饥饿机制：若某仓库处于连续开发波次导致建议/体验类 Loop 反复被跳过，必须在阶段性里程碑或每 N 个开发波次/收口轮次强制触发一次冷启动真实人类用户走查，防止 UX 与端到端体验回归长期饥饿。
+6. 所有含 UI / HTTP 流程的项目必须使用 Playwright 进行真实端到端验收（非 UI 运行时 / CLI 项目须有真实 CLI/进程 E2E），并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行，不等待也不依赖远程 GitHub Actions CI/CD；且 E2E 验收必须彻底——除单功能/自动化 E2E Specs 外，必须派发无历史上下文（blank-context）的子 Agent 扮演真实人类用户，从零状态真实入口（未登录态 / 首次打开着陆页 / 首次 CLI 调用）出发，通过真实浏览器（或 CLI 入口）走完完整端到端核心业务旅程（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），严禁通过注入内部状态/Token 或直跳深层子路由跳过真实入口并冒充全链路 E2E，严防“单功能各自通过、串联主链路却失败”的集成断点；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
 7. 所有仓库的 PR 只允许直接提到 main（禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设为 feature 分支）。
 8. 所有项目均为绿地/新项目：只要能更好达成核心目标，允许大段删除或重写历史代码，不保留沉没成本或向后兼容垫片。
 9. 全局任务或后续波次不因前序 PR（含 Draft PR 或待合并正式 PR）未合并进 main 而阻塞：若前序 PR 尚未合入，直接在该 PR 分支上继续开发（或带入后续推进），保持所有新/更新的 PR 直接面向 main 分支，并自主撤回/关闭已过期或被替代的旧 Draft PR。
@@ -184,8 +186,8 @@ Description: Run unbiased full-repo static walkthroughs without preset KPIs, ver
 请创建一个独立的常驻后台任务会话（作为本工作区的 Automated Workspace Patrol Scheduler），并执行以下配置：
 
 1. 在该常驻任务会话下注册一个每 6 小时运行一次的定时触发器（0 */6 * * * UTC）。
-2. 每次定时或事件唤醒时，先检查所有已连接业务仓库、活跃编码任务及现有触发器；若某仓库有活跃编码任务，跳过审计并确保已挂载编码任务完成事件触发器，实现空闲后立即自动唤醒。
-3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计、真实环境 Playwright / CLI E2E 验收（含派发无历史上下文子 Agent 扮演真实人类用户走完完整端到端核心业务旅程，以及桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
+2. 每次定时或事件唤醒时，先检查所有已连接业务仓库、活跃编码任务及现有触发器；若某仓库有活跃编码任务，跳过审计并确保已挂载编码任务完成事件触发器，实现空闲后立即自动唤醒；同时跟踪连续开发波次导致的跳过计数，若建议/体验类 Loop 反复被跳过，必须在阶段性里程碑或每 N 个开发波次/收口轮次强制触发一次冷启动真实人类用户走查（防体验走查饥饿）。
+3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计（含设计承诺到用户入口的兑现核对）、真实环境 Playwright / CLI E2E 验收（含派发无历史上下文子 Agent 从零状态真实入口如未登录态/首次着陆页/首次 CLI 调用出发走完完整端到端核心业务旅程、严禁注入内部状态/Token 或直跳深层子路由冒充全链路 E2E、最终交付产物脱离源码/开发环境的冷启动冒烟，以及桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
 4. 审计后同步更新 Full-Repo Correctness Audit & E2E Acceptance Loop 的 Tasks（Insights）状态与已审计 SHA 账本；若发现新 P0/P1/P2 问题，严格遵循 full-audit-and-e2e §4（修前 Attack the Premise + Class A/B/C 熔断）与 §1.1（去重后自动派发修复任务并编码 §2/§5/§6 要求，PR 仅提向 main，阶段性/未验收 PR 先提 Draft 并自主撤回过期 Draft；不等待、不依赖 GitHub Actions CI/CD，以沙盒全量本地验证与彻底 CR 作为准入与合并门禁，全部通过后转为正式 PR 并在权限允许时直接合入 main，或按显式要求保持 Ready 等待合并）。
 5. 仅在本次确实审计了新提交时向本对话汇报摘要；若所有空闲仓库均无新提交，保持静默不发空汇报。
 ```
@@ -208,9 +210,10 @@ metadata:
 ## 1. Execution Model, Idle-Only & Repo Mode
 1. **Role Separation (Patrol vs Coding Task vs PR Review)**:
    - **Patrol / Loop Sessions (`tasks/loop/...`)**: Strictly read-only on repositories (`clone_repository`, `gh_read_only`). Output Loop insights, solutions, and metric points via `system-workflow`. Respect Loop autonomy by goal type: for audit/improvement Loops (`CREATE_SUGGESTIONS`), keep insights/solutions for explicit user approval; for `CREATE_ASSETS` Loops (`<Goal ID>`), let solution creation auto-trigger `intakes/start_task/<assessment_id>` (dispatch via `weaver_inbox_send` only if no auto-kickoff occurs, checking active tasks and `~/memory/default/tasks/` first to avoid duplicates).
-   - **Coding Task Sessions (`tasks/<id>`)**: Never edit, revert, or commit `/tmp/repos/` directly. Encode the engineering, E2E, UX, and hygiene requirements from §2, §5, and §6 directly into `start_coding_task` / `send_task_message` prompts. Open staged or unverified PRs as **Draft PRs** to prevent premature merges, and autonomously close/withdraw stale or superseded Draft PRs. Do **not** wait for or rely on GitHub Actions CI/CD as an admission or merge gate; instead, use **full local verification in the sandbox** (build, lint, typecheck, unit/integration tests, Playwright E2E / CLI E2E) + **thorough Code Review (Evidence/Implementation Seat + Ontology & Truth-Grounding Seat)** inspecting `get_pull_request_description`, `get_pull_request_diff`, and `list_pr_review_comments` as the authoritative gate. Only after full local verification and thorough CR pass, mark the PR **Ready for review** and automatically merge directly into `main` (or default branch) when repository permissions allow (or leave Ready for merge when explicit human merge is requested).
+   - **Coding Task Sessions (`tasks/<id>`)**: Never edit, revert, or commit `/tmp/repos/` directly. Encode the engineering, E2E, UX, and hygiene requirements from §2, §5, and §6 directly into `start_coding_task` / `send_task_message` prompts. Open staged or unverified PRs as **Draft PRs** to prevent premature merges, and autonomously close/withdraw stale or superseded Draft PRs. Do **not** wait for or rely on GitHub Actions CI/CD as an admission or merge gate; instead, use **full local verification in the sandbox** (build, lint, typecheck, unit/integration tests, Playwright E2E / CLI E2E, and **clean artifact / cold-start packaging smoke** verifying the real packaged deliverable cold-starts cleanly outside the source/dev environment—e.g., fresh container cold-start with full DB migrations, release tarball unpack + production-dependency startup, or standalone executable/CLI binary) + **thorough Code Review (Evidence/Implementation Seat + Ontology & Truth-Grounding Seat)** inspecting `get_pull_request_description`, `get_pull_request_diff`, and `list_pr_review_comments` as the authoritative gate. In particular, when authoritative design docs (`docs/`, ADRs, core roadmaps/specs) exist and changes touch user-facing surfaces, the **Ontology & Truth-Grounding Seat** must perform a **Spec-to-Entrypoint Wiring Check** verifying that documented commitments and newly added backend/core capabilities are genuinely wired to user-reachable entry points and that legacy scaffolding/stubs are cleaned up rather than leaving half-finished work idle in lower layers. Only after full local verification and thorough CR pass, mark the PR **Ready for review** and automatically merge directly into `main` (or default branch) when repository permissions allow (or leave Ready for merge when explicit human merge is requested).
 2. **Idle-Only & Latest-Branch Resolution**:
    - Check `list_tasks(filter='state = "ACTIVE"')` first. If an active coding task targets the repository, register `create_trigger(event={"type": "task_completed", "task_id": ...})` (avoiding duplicates) and defer auditing until idle. Inside `tasks/loop/<loop_id>/<exec_id>` runs, target `target_session_tag="tasks/YYYYMMDD-..."` (or `spawn_fresh_session=true`) rather than the current ephemeral run, and finalize the run with `complete_insight_run(incomplete_reason=...)`.
+   - **Anti-Starvation for UX/Experience Walkthroughs**: If a repository remains in continuous development waves causing suggestion/experience-oriented Loops to be skipped repeatedly, forcibly trigger a cold-start real-human-user walkthrough (starting from a zero-state real entry point) at phase milestones or every N waves/closing rounds so UX and end-to-end regressions never starve indefinitely.
    - When idle, inspect open PRs/branches via `gh_read_only` to find the latest active branch or open/stacked PR head, and pass `branch=<head_branch>` to `clone_repository`.
 3. **Decoupled `repo_mode` (`greenfield` vs `brownfield`)**:
    - Determine `repo_mode` up front for backend/data/architecture work: `greenfield` favors optimal from-scratch design; `brownfield` protects live production behavior via minimal changes and safe ablation (preserving existing backend/API contracts unless explicitly scoped) unless long-term root-cause debt payoff clearly outweighs blast radius.
@@ -237,7 +240,7 @@ Never audit with a single anchored pass. Dispatch fresh, blank-context read-only
   - Hunt for silent semantic bugs: cross-file lifecycle mismatches (duplicate writes on retry, stale caches after credential/config change, missing rollback), identity/scope collisions, partial stubs hidden behind mocks, and metric/diagnostic distortion.
   - Audit test integrity: flag `vacuously true` assertions, weakened assertions, or test seams mocking away failure-prone steps. Respect E2E boundaries (stable-env core normal user flows complementing unit tests; never request meta-tests for test scripts or block on rare timing/env-drift E2E).
 - **Pass B — `ONTOLOGY_AUDIT` (Three-Layer First-Principles Audit)**:
-  1. **Goal-Alignment & Proxy-Gap**: Where have abstractions, proxy metrics, or surface patches drifted from or substituted for the real end goal?
+  1. **Goal-Alignment, Proxy-Gap & Spec-to-Entrypoint Wiring Check**: Where have abstractions, proxy metrics, or surface patches drifted from or substituted for the real end goal? When authoritative design documents (`docs/`, ADRs, core roadmaps/specs) exist and changes touch user-facing surfaces, verify that documented commitments and newly added backend/core capabilities are genuinely wired to user-reachable entry points and that legacy scaffolding/stubs are cleaned up, preventing half-finished work from sitting idle in lower layers.
   2. **Internal Code/Model Ontology**: Enumerate every place where code exists solely to work around an underlying flawed data shape, state machine, or ownership boundary.
   3. **Greenfield Ideal vs Minimal-Change Trade-off**: Design the optimal from-scratch solution assuming zero legacy baggage, then weigh it against minimal-change & safe ablation for the declared `repo_mode`.
 - **Re-Audit Rounds (`R2+` after PR/follow-up commits)**: Run 3-way verification in parallel — `STAGE_1_FOCUSED` (verify each prior defect ID `VERIFIED_FIXED` vs `STILL_PRESENT` against PR diff + source + one-hop callers + local verification logs (build/lint/typecheck/tests/E2E), isolated from `STAGE_2_FULL` and cross-model verdicts, emitting `No issues found.` only when all prior IDs are `VERIFIED_FIXED`), `STAGE_2_FULL` (fresh zero-anchor full check for regressions), and a fresh `ONTOLOGY_AUDIT`.
@@ -253,7 +256,8 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial o
 
 ## 5. Real-Environment E2E Acceptance & Greenfield Frontend UX
 - **Real Stack Verification & `run-web-app`**: Start the actual frontend + backend + local/test persistence (mock external third-party networks only at the outer edge) and execute critical normal user flows end-to-end. For UI/HTTP workflows use Playwright; for non-UI runtime/CLI repos require real CLI/process E2E; waive E2E only for pure-docs/non-runtime changes. When Stitch runs local server/browser checks during patrol or PR review, follow the `run-web-app` skill (`start_server.sh`, never edit `/tmp/repos/`, never run `pkill`).
-- **Blank-Context Real-Human-User Full-Journey Walkthrough**: E2E acceptance must be thorough—in addition to single-feature / automated E2E specs, dispatch a **blank-context subagent acting as a real human user** to traverse the **complete end-to-end core business journey** via a real browser (or CLI entry point)—e.g., browse/login -> create/order/submit -> state transitions -> reload/persistence verification—to catch cross-step integration breaks where every individual feature works in isolation but the full end-to-end journey fails when chained together.
+- **Blank-Context Real-Human-User Full-Journey Walkthrough (No-Shortcut Cold-Start)**: E2E acceptance must be thorough—in addition to single-feature / automated E2E specs, dispatch a **blank-context subagent acting as a real human user** that MUST start from a **zero-state real entry point** (logged-out / first-time landing page / first-time CLI invocation) and traverse the **complete end-to-end core business journey** via a real browser (or CLI entry point)—e.g., browse/login -> create/order/submit -> state transitions -> reload/persistence verification—to catch cross-step integration breaks where every individual feature works in isolation but the full end-to-end journey fails when chained together. It is **strictly forbidden** to skip the entry point by injecting internal state/tokens or jumping directly to deep sub-routes and calling that full-journey E2E.
+- **Clean Artifact / Cold-Start Packaging Smoke**: Beyond dev-mode startup, acceptance MUST verify that the real packaged deliverable cold-starts cleanly outside the source/dev environment (e.g., fresh container cold-start with full DB migrations, release tarball unpack + production-dependency startup, or standalone executable/CLI binary).
 - **Persistent Reusable Assets**: Every project with a UI or HTTP workflow must maintain durable Playwright assets (`playwright.config.*`, Page Objects, fixtures/factories, specs) committed to the repo and runnable via local verification commands/scripts (without requiring remote GitHub Actions CI/CD execution).
 - **Complementary Test Boundary & Anti-Cheating**: Unit tests cover pure logic, invalid inputs, error branches, and isolated mocks; E2E tests cover real cross-module flows, error recovery (no duplicate records on retry), reload persistence, and multi-entity/role isolation. Never drop confirmed scope or substitute unrelated test suites as E2E proof.
 - **Post-Fix Retest Lock**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result on a branch/PR requires keeping the PR in **Draft** status and hard-blocks marking it Ready for review, merging, or completing the task until a fresh `VERIFIED` E2E run (Playwright for UI/HTTP; real CLI/process E2E for non-UI runtime) passes on the latest post-fix commit (autonomously close/withdraw any stale or superseded Draft PRs).
