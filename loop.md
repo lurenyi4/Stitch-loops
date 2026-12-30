@@ -18,6 +18,7 @@
    - 规则：开始审计前先检查是否有活跃 Coding Task；若有，跳过本次审计并把编码任务完成事件触发器动态挂载到最新的 Coding Task 上，待其完成后再触发，避免开发进行中产生误报或分支冲突。
 6. **全项目强制 Playwright 真实 E2E 验收 + 前端绿地 UX 重设计**
    - 所有含 UI / HTTP 流程的项目必须具备真实环境下的 Playwright 端到端验收，且将可复用 E2E 资产（配置、Page Objects、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行（非 UI 运行时/CLI 项目须有真实 CLI/进程 E2E）；不等待也不依赖远程 GitHub Actions CI/CD 执行作为验收或合并前提。
+   - **彻底全链路真实用户走查**：除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）的子 Agent 扮演真实人类用户**，通过真实浏览器（或 CLI 入口）串联跑完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），严防“每个单功能单独看都通、串成完整主链路却出现集成断点”的假通过。
    - 无论后端处于 greenfield 还是 brownfield 模式，前端 UI/UX 一律适用绿地重设计原则：只要交互笨拙、割裂、过度技术化或隐藏关键状态，直接按最佳体验重构（不破坏既有后端契约，除非明确要求）。
 7. **所有仓库的 PR 只允许直接提到 main**
    - 规则：禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设置为 feature 分支；所有新 PR 与更新 PR 必须直接以 `main` 为目标分支（若前序 PR 尚未合入，按第 9 条继续推进，不阻塞后续波次）。
@@ -67,7 +68,7 @@
 
 ### 模块 5：真实环境 E2E 验收与绿地前端 UX
 
-启动真实前端 + 后端 + 持久化，跑通核心路径；持久化 Playwright 资产（配置、POM、Fixtures、Specs）至仓库并接入本地验证脚本/命令（不依赖远程 GitHub Actions CI/CD 执行）；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 须保持 PR 为 Draft 状态并硬阻塞转正式/合并，直到最新 Commit 实测 `VERIFIED` 且通过彻底 CR 后再转为 Ready for review 并在权限允许时直接合入 `main`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
+启动真实前端 + 后端 + 持久化，跑通核心路径；除单功能/自动化 E2E Specs 外，必须派发**无历史上下文（blank-context）子 Agent 扮演真实人类用户**，通过真实浏览器（或 CLI 入口）走完**完整端到端核心业务旅程**（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），捕获跨步骤集成断点，杜绝“单功能各自通过、完整主链路断裂”；持久化 Playwright 资产（配置、POM、Fixtures、Specs）至仓库并接入本地验证脚本/命令（不依赖远程 GitHub Actions CI/CD 执行）；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 须保持 PR 为 Draft 状态并硬阻塞转正式/合并，直到最新 Commit 实测 `VERIFIED` 且通过彻底 CR 后再转为 Ready for review 并在权限允许时直接合入 `main`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
 
 ### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
 
@@ -131,7 +132,7 @@ A. 写入全局置顶偏好（始终生效，全部标注为用户直接要求�
 3. 按 Loop 类型区分自治级别：核心目标 / 从零构建类 Loop 在核心目标未完成前设为 CREATE_ASSETS，发现缺口自动推进为编码任务与 PR；改良 / 优化 / 审计类 Loop（Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）保持 CREATE_SUGGESTIONS，产出建议待我显式审批。
 4. 所有 Loop 检查与指标度量必须针对最新活跃分支或最新 Open PR Head（含历史遗留栈式 PR 顶部），而非只检查 main。
 5. 所有 Loop 仅在目标仓库空闲（无活跃编码任务）时执行检查；若仓库正在开发中，动态将编码任务完成事件触发器挂载到最新编码任务上，避免并行误报。
-6. 所有含 UI / HTTP 流程的项目必须使用 Playwright 进行真实端到端验收（非 UI 运行时 / CLI 项目须有真实 CLI/进程 E2E），并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行，不等待也不依赖远程 GitHub Actions CI/CD；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
+6. 所有含 UI / HTTP 流程的项目必须使用 Playwright 进行真实端到端验收（非 UI 运行时 / CLI 项目须有真实 CLI/进程 E2E），并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库并可通过本地验证命令直接运行，不等待也不依赖远程 GitHub Actions CI/CD；且 E2E 验收必须彻底——除单功能/自动化 E2E Specs 外，必须派发无历史上下文（blank-context）的子 Agent 扮演真实人类用户，通过真实浏览器（或 CLI 入口）走完完整端到端核心业务旅程（如浏览/登录 → 创建/下单/提交 → 状态流转 → 刷新/持久化校验），严防“单功能各自通过、串联主链路却失败”的集成断点；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
 7. 所有仓库的 PR 只允许直接提到 main（禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设为 feature 分支）。
 8. 所有项目均为绿地/新项目：只要能更好达成核心目标，允许大段删除或重写历史代码，不保留沉没成本或向后兼容垫片。
 9. 全局任务或后续波次不因前序 PR（含 Draft PR 或待合并正式 PR）未合并进 main 而阻塞：若前序 PR 尚未合入，直接在该 PR 分支上继续开发（或带入后续推进），保持所有新/更新的 PR 直接面向 main 分支，并自主撤回/关闭已过期或被替代的旧 Draft PR。
@@ -184,7 +185,7 @@ Description: Run unbiased full-repo static walkthroughs without preset KPIs, ver
 
 1. 在该常驻任务会话下注册一个每 6 小时运行一次的定时触发器（0 */6 * * * UTC）。
 2. 每次定时或事件唤醒时，先检查所有已连接业务仓库、活跃编码任务及现有触发器；若某仓库有活跃编码任务，跳过审计并确保已挂载编码任务完成事件触发器，实现空闲后立即自动唤醒。
-3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计、真实环境 Playwright E2E 验收（桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
+3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计、真实环境 Playwright / CLI E2E 验收（含派发无历史上下文子 Agent 扮演真实人类用户走完完整端到端核心业务旅程，以及桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
 4. 审计后同步更新 Full-Repo Correctness Audit & E2E Acceptance Loop 的 Tasks（Insights）状态与已审计 SHA 账本；若发现新 P0/P1/P2 问题，严格遵循 full-audit-and-e2e §4（修前 Attack the Premise + Class A/B/C 熔断）与 §1.1（去重后自动派发修复任务并编码 §2/§5/§6 要求，PR 仅提向 main，阶段性/未验收 PR 先提 Draft 并自主撤回过期 Draft；不等待、不依赖 GitHub Actions CI/CD，以沙盒全量本地验证与彻底 CR 作为准入与合并门禁，全部通过后转为正式 PR 并在权限允许时直接合入 main，或按显式要求保持 Ready 等待合并）。
 5. 仅在本次确实审计了新提交时向本对话汇报摘要；若所有空闲仓库均无新提交，保持静默不发空汇报。
 ```
@@ -252,6 +253,7 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial o
 
 ## 5. Real-Environment E2E Acceptance & Greenfield Frontend UX
 - **Real Stack Verification & `run-web-app`**: Start the actual frontend + backend + local/test persistence (mock external third-party networks only at the outer edge) and execute critical normal user flows end-to-end. For UI/HTTP workflows use Playwright; for non-UI runtime/CLI repos require real CLI/process E2E; waive E2E only for pure-docs/non-runtime changes. When Stitch runs local server/browser checks during patrol or PR review, follow the `run-web-app` skill (`start_server.sh`, never edit `/tmp/repos/`, never run `pkill`).
+- **Blank-Context Real-Human-User Full-Journey Walkthrough**: E2E acceptance must be thorough—in addition to single-feature / automated E2E specs, dispatch a **blank-context subagent acting as a real human user** to traverse the **complete end-to-end core business journey** via a real browser (or CLI entry point)—e.g., browse/login -> create/order/submit -> state transitions -> reload/persistence verification—to catch cross-step integration breaks where every individual feature works in isolation but the full end-to-end journey fails when chained together.
 - **Persistent Reusable Assets**: Every project with a UI or HTTP workflow must maintain durable Playwright assets (`playwright.config.*`, Page Objects, fixtures/factories, specs) committed to the repo and runnable via local verification commands/scripts (without requiring remote GitHub Actions CI/CD execution).
 - **Complementary Test Boundary & Anti-Cheating**: Unit tests cover pure logic, invalid inputs, error branches, and isolated mocks; E2E tests cover real cross-module flows, error recovery (no duplicate records on retry), reload persistence, and multi-entity/role isolation. Never drop confirmed scope or substitute unrelated test suites as E2E proof.
 - **Post-Fix Retest Lock**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result on a branch/PR requires keeping the PR in **Draft** status and hard-blocks marking it Ready for review, merging, or completing the task until a fresh `VERIFIED` E2E run (Playwright for UI/HTTP; real CLI/process E2E for non-UI runtime) passes on the latest post-fix commit (autonomously close/withdraw any stale or superseded Draft PRs).
