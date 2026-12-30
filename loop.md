@@ -2,12 +2,12 @@
 
 ## 一、全局置顶偏好（PINNED 级别，每次会话全量注入）
 
-以下 9 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
+以下 10 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
 
 1. **自主技术与架构决策**
    - 规则：所有技术选型、架构调整、重构与清理均自主决策并推进（“能自己决策的就别找我”），仅在涉及重大产品方向或外部不可逆契约时才请示用户。
-2. **Coding Task 完成后自动 Thorough CR + 自动合并到 main**
-   - 规则：编码任务完成后必须执行彻底的 Code Review；确认满足要求且通过门禁后，在仓库权限允许时自动合并至 main / 默认分支。
+2. **Coding Task 完成后自动 Thorough CR + 按验收状态处理合并**
+   - 规则：编码任务完成后必须执行彻底的 Code Review；阶段性或未完成验收的 PR 须保持 Draft 状态，严禁提前合并（见第 10 条）；确认满足全部要求并通过门禁与验收后，转为正式 PR（Ready for review）等待用户合并（或在仓库权限与策略允许时自动合并至 main / 默认分支）。
 3. **按 Loop 类型区分自治级别**
    - 核心目标 / 从零构建类 Loop（Build-to-Target）：自治级别设为 `CREATE_ASSETS`，核心目标未完成时发现缺口自动推进为 Coding Task 与 PR，无需等待人工确认。
    - 改良 / 优化 / 审计类 Loop（Improvement / Audit）（如 Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）：自治级别设为 `CREATE_SUGGESTIONS`，仅产出 Task 与 Solution 供用户显式审批后再执行。
@@ -24,7 +24,9 @@
 8. **全项目一律按绿地 / 新项目处理（不留历史包袱）**
    - 规则：所有项目均为绿地/新项目；只要能更好地达成核心目标，允许大段删除或重写历史代码，不保留沉没成本包袱或向后兼容垫片（backward-compatibility shims）。
 9. **不因前序 PR 未合入 `main` 而阻塞全局任务或后续波次**
-   - 规则：如果前序 PR 尚未合并进 `main`，不得因此阻塞全局任务或后续波次；直接在该 PR 分支上继续开发（或将其工作带入后续推进），同时确保每个新/更新的 PR 依然直接面向 `main` 分支。
+   - 规则：如果前序 PR（含 Draft PR 或待用户合并的正式 PR）尚未合并进 `main`，不得因此阻塞全局任务或后续波次；直接在该 PR 分支上继续开发（或将其工作带入后续推进），同时确保每个新/更新的 PR 依然直接面向 `main` 分支；若旧的 Draft PR 已被后续分支或新 PR 替代/过期，按第 10 条自主撤回/关闭。
+10. **阶段性 / 未完成验收 PR 采用 Draft 生命周期管理**
+    - 规则：阶段性产出或尚未完成完整验收（含 CR、CI 门禁与实测 E2E）的 PR 必须先以 Draft 形式提出（防止误合并）；过期或已被后续提交/新 PR 替代的 Draft PR 由 Stitch 自主撤回/关闭；完成全部验收后，再转为正式 PR（Ready for review）等待用户合并（或在权限与策略允许时按第 2 条合入）。
 
 ## 二、核心自定义 Skill：`full-audit-and-e2e`（融合 triad-delivery 工程体系）
 
@@ -34,7 +36,7 @@
 
 - **角色隔离**：
   - 巡检 / Loop 会话：对本地克隆仓库严格只读，不直接修改/提交/回滚代码；按 Loop 自治级别产出 Task/Solution 与指标点。
-  - Coding Task 会话：同样不直接手改克隆目录，而是把 §2、§5、§6 的工程/E2E/UX/卫生要求完整编码进下发给编码 Agent 的指令中；PR 产出后审查描述、Diff、CI 检查与 Review 评论，合规后自动合并。
+  - Coding Task 会话：同样不直接手改克隆目录，而是把 §2、§5、§6 的工程/E2E/UX/卫生要求完整编码进下发给编码 Agent 的指令中；阶段性或未完成验收的 PR 先以 Draft 形式提出（防止误合并），过期或已被替代的 Draft PR 自主撤回/关闭；PR 产出后审查描述、Diff、CI 检查与 Review 评论，全部验证通过后转为正式 PR（Ready for review）等待用户合并（或在权限与策略允许时自动合并）。
 - **Idle-Only 与最新分支解析**：先查活跃 Coding Task；忙碌则挂载完成事件触发器到后台独立任务会话并提前结束本次 Loop 运行；空闲时拉取最新活跃分支/Open PR Head 进行审计。
 - **解耦 `repo_mode`（默认全项目 `greenfield`）**：根据全局置顶偏好第 8 条，当前所有项目均视为绿地/新项目，后端/数据/架构与前端 UX 统一适用 `greenfield` 规则（允许大段删改重构，不留向后兼容垫片）；仅当后续显式接入存量生产项目时，才对后端/API 契约启用 `brownfield` 最小改动模式。
 
@@ -65,7 +67,7 @@
 
 ### 模块 5：真实环境 E2E 验收与绿地前端 UX
 
-启动真实前端 + 后端 + 持久化，跑通核心路径；持久化 Playwright 资产（配置、POM、Fixtures、Specs）并接入 CI；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 硬阻塞合并直到最新 Commit 实测 `VERIFIED`）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
+启动真实前端 + 后端 + 持久化，跑通核心路径；持久化 Playwright 资产（配置、POM、Fixtures、Specs）并接入 CI；单测与 E2E 互补；修后重测锁（`NOT_VERIFIED`/`INCONCLUSIVE` 须保持 PR 为 Draft 状态并硬阻塞转正式/合并，直到最新 Commit 实测 `VERIFIED` 后再转为 Ready for review）；前端优化后须在 桌面端（1280x800）与移动端（390x844） 截屏目视检查且断言 `console.error` 与 `pageerror` 为 0。
 
 ### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
 
@@ -112,7 +114,7 @@
 ### 第 1 步：初始化工作区基础连接与权限预检
 
 - 在新工作区仅连接你的业务 GitHub 仓库（不要连接 `lurenyi4/triad-delivery`），且各仓库默认基础分支覆盖保持为空（直接指向 `main`）。
-- **GitHub App 权限预检**：确认对各业务仓库拥有向 `main` 合并 PR 的写权限且分支保护允许自动合并（否则“自动合并到 main”与“PR 只允许提到 main”叠加会导致等待人工合并卡死）。
+- **GitHub App 权限预检**：确认对各业务仓库拥有创建/更新/关闭 Draft PR 及转为正式 PR 的写权限；若启用自动合并策略，确认拥有向 `main` 合并 PR 的写权限且分支保护允许自动合并（未合入前按第 9 条不阻塞后续波次）。
 - 如启用这 7 个内置改良模板 Loop（`competitor-parity`、`product-excellence`、`cicd-best-practices`、`code-health`、`web-accessibility`、`performance-optimization`、`security-hardening`），均设为 `CREATE_SUGGESTIONS`。
 
 ### 第 2 步：一键导入全局偏好与跨仓库主题规范（直接复制发给新工作区 Stitch）
@@ -125,14 +127,15 @@
 A. 写入全局置顶偏好（始终生效，全部标注为用户直接要求）：
 
 1. 所有技术与架构决策均自主决定并推进，无需就细节向我确认（"能自己决策的就别找我"）。
-2. 编码任务完成后执行彻底的 Code Review；验证满足要求且权限允许时，自动将 PR 合并到 main/默认分支。
+2. 编码任务完成后执行彻底的 Code Review；阶段性或未完成验收的 PR 保持 Draft 状态严禁提前合并，确认满足要求并通过门禁与验收后转为正式 PR（Ready for review）等待我合并（或在权限与策略允许时自动合并到 main/默认分支）。
 3. 按 Loop 类型区分自治级别：核心目标 / 从零构建类 Loop 在核心目标未完成前设为 CREATE_ASSETS，发现缺口自动推进为编码任务与 PR；改良 / 优化 / 审计类 Loop（Code Health、CI/CD、Performance、Product Excellence、Web Accessibility、Competitor Parity、Security Hardening）保持 CREATE_SUGGESTIONS，产出建议待我显式审批。
 4. 所有 Loop 检查与指标度量必须针对最新活跃分支或最新 Open PR Head（含历史遗留栈式 PR 顶部），而非只检查 main。
 5. 所有 Loop 仅在目标仓库空闲（无活跃编码任务）时执行检查；若仓库正在开发中，动态将编码任务完成事件触发器挂载到最新编码任务上，避免并行误报。
 6. 所有项目必须使用 Playwright 进行真实端到端验收，并将可复用 E2E 测试资产（配置、POM、Fixtures、Specs）持久化提交至仓库与 CI；前端 UI/UX 一律按绿地原则在交互可改进时直接重构优化。
 7. 所有仓库的 PR 只允许直接提到 main（禁止创建指向其他 feature 分支的 stacked PR，禁止将工作区默认基础分支覆盖设为 feature 分支）。
 8. 所有项目均为绿地/新项目：只要能更好达成核心目标，允许大段删除或重写历史代码，不保留沉没成本或向后兼容垫片。
-9. 全局任务或后续波次不因前序 PR 未合并进 main 而阻塞：若前序 PR 尚未合入，直接在该 PR 分支上继续开发（或带入后续推进），同时保持所有新/更新的 PR 直接面向 main 分支。
+9. 全局任务或后续波次不因前序 PR（含 Draft PR 或待合并正式 PR）未合并进 main 而阻塞：若前序 PR 尚未合入，直接在该 PR 分支上继续开发（或带入后续推进），保持所有新/更新的 PR 直接面向 main 分支，并自主撤回/关闭已过期或被替代的旧 Draft PR。
+10. 阶段性或未完成验收的 PR 必须先以 Draft 形式提出（防止误合并）；过期或已被替代的 Draft PR 由你自主撤回/关闭；完成全部验收后再转为正式 PR（Ready for review）等待我合并。
 
 B. 写入跨仓库通用避坑主题记忆：
 
@@ -182,7 +185,7 @@ Description: Run unbiased full-repo static walkthroughs without preset KPIs, ver
 1. 在该常驻任务会话下注册一个每 6 小时运行一次的定时触发器（0 */6 * * * UTC）。
 2. 每次定时或事件唤醒时，先检查所有已连接业务仓库、活跃编码任务及现有触发器；若某仓库有活跃编码任务，跳过审计并确保已挂载编码任务完成事件触发器，实现空闲后立即自动唤醒。
 3. 对空闲且有新提交（对比最新活跃分支 / Open PR Head SHA 与该 Loop 跨运行笔记中的已审计 SHA）的仓库，优先确保读取最新版本的 full-audit-and-e2e 规范（若本地 Skill 缓存陈旧则回读工作区文件 skills/full-audit-and-e2e.md），严格执行并行零锚点静态与本体审计、真实环境 Playwright E2E 验收（桌面 1280x800 + 移动 390x844 截图与 0 报错）及 3 项指标记录。
-4. 审计后同步更新 Full-Repo Correctness Audit & E2E Acceptance Loop 的 Tasks（Insights）状态与已审计 SHA 账本；若发现新 P0/P1/P2 问题，严格遵循 full-audit-and-e2e §4（修前 Attack the Premise + Class A/B/C 熔断）与 §1.1（去重后自动派发修复任务并编码 §2/§5/§6 要求，PR 仅提向 main，CR 通过后自动合入）。
+4. 审计后同步更新 Full-Repo Correctness Audit & E2E Acceptance Loop 的 Tasks（Insights）状态与已审计 SHA 账本；若发现新 P0/P1/P2 问题，严格遵循 full-audit-and-e2e §4（修前 Attack the Premise + Class A/B/C 熔断）与 §1.1（去重后自动派发修复任务并编码 §2/§5/§6 要求，PR 仅提向 main，阶段性/未验收 PR 先提 Draft 并自主撤回过期 Draft，验收与 CR 通过后转为正式 PR 等待合并或在权限允许时合入）。
 5. 仅在本次确实审计了新提交时向本对话汇报摘要；若所有空闲仓库均无新提交，保持静默不发空汇报。
 ```
 
@@ -204,7 +207,7 @@ metadata:
 ## 1. Execution Model, Idle-Only & Repo Mode
 1. **Role Separation (Patrol vs Coding Task vs PR Review)**:
    - **Patrol / Loop Sessions (`tasks/loop/...`)**: Strictly read-only on repositories (`clone_repository`, `gh_read_only`). Output Loop insights, solutions, and metric points via `system-workflow`. Respect Loop autonomy by goal type: for audit/improvement Loops (`CREATE_SUGGESTIONS`), keep insights/solutions for explicit user approval; for `CREATE_ASSETS` Loops (`<Goal ID>`), let solution creation auto-trigger `intakes/start_task/<assessment_id>` (dispatch via `weaver_inbox_send` only if no auto-kickoff occurs, checking active tasks and `~/memory/default/tasks/` first to avoid duplicates).
-   - **Coding Task Sessions (`tasks/<id>`)**: Never edit, revert, or commit `/tmp/repos/` directly. Encode the engineering, E2E, UX, and hygiene requirements from §2, §5, and §6 directly into `start_coding_task` / `send_task_message` prompts, review the resulting PR (`get_pull_request_description`, `get_pull_request_diff`, `list_check_runs`, `list_pr_review_comments`) for compliance, and auto-merge when verified and repository permissions allow.
+   - **Coding Task Sessions (`tasks/<id>`)**: Never edit, revert, or commit `/tmp/repos/` directly. Encode the engineering, E2E, UX, and hygiene requirements from §2, §5, and §6 directly into `start_coding_task` / `send_task_message` prompts. Open staged or unverified PRs as **Draft PRs** to prevent premature merges, and autonomously close/withdraw stale or superseded Draft PRs. Review the resulting PR (`get_pull_request_description`, `get_pull_request_diff`, `list_check_runs`, `list_pr_review_comments`) for compliance; only after all gates and acceptance checks pass, mark the PR **Ready for review** for user merge (or auto-merge when verified and repository policy/permissions allow).
 2. **Idle-Only & Latest-Branch Resolution**:
    - Check `list_tasks(filter='state = "ACTIVE"')` first. If an active coding task targets the repository, register `create_trigger(event={"type": "task_completed", "task_id": ...})` (avoiding duplicates) and defer auditing until idle. Inside `tasks/loop/<loop_id>/<exec_id>` runs, target `target_session_tag="tasks/YYYYMMDD-..."` (or `spawn_fresh_session=true`) rather than the current ephemeral run, and finalize the run with `complete_insight_run(incomplete_reason=...)`.
    - When idle, inspect open PRs/branches via `gh_read_only` to find the latest active branch or open/stacked PR head, and pass `branch=<head_branch>` to `clone_repository`.
@@ -251,7 +254,7 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial o
 - **Real Stack Verification & `run-web-app`**: Start the actual frontend + backend + local/test persistence (mock external third-party networks only at the outer edge) and execute critical normal user flows end-to-end. For UI/HTTP workflows use Playwright; for non-UI runtime/CLI repos require real CLI/process E2E; waive E2E only for pure-docs/non-runtime changes. When Stitch runs local server/browser checks during patrol or PR review, follow the `run-web-app` skill (`start_server.sh`, never edit `/tmp/repos/`, never run `pkill`).
 - **Persistent Reusable Assets**: Every project with a UI or HTTP workflow must maintain durable Playwright assets (`playwright.config.*`, Page Objects, fixtures/factories, specs) committed to the repo and wired into CI.
 - **Complementary Test Boundary & Anti-Cheating**: Unit tests cover pure logic, invalid inputs, error branches, and isolated mocks; E2E tests cover real cross-module flows, error recovery (no duplicate records on retry), reload persistence, and multi-entity/role isolation. Never drop confirmed scope or substitute unrelated test suites as E2E proof.
-- **Post-Fix Retest Lock**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result on a branch/PR hard-blocks merge or task completion until a fresh `VERIFIED` E2E run (Playwright for UI/HTTP; real CLI/process E2E for non-UI runtime) passes on the latest post-fix commit.
+- **Post-Fix Retest Lock**: A `NOT_VERIFIED` or `INCONCLUSIVE` E2E result on a branch/PR requires keeping the PR in **Draft** status and hard-blocks marking it Ready for review, merging, or completing the task until a fresh `VERIFIED` E2E run (Playwright for UI/HTTP; real CLI/process E2E for non-UI runtime) passes on the latest post-fix commit (autonomously close/withdraw any stale or superseded Draft PRs).
 - **Greenfield Frontend UX Redesign & Visual Proof**: Never treat awkward UI as sacred. Whenever interactions are clunky, fragmented, overly technical, or hide critical state/errors, instruct the coding task (or redesign cleanly under greenfield rules while preserving brownfield backend/API contracts unless scoped), capture Playwright screenshots at desktop (`1280x800`) and mobile (`390x844`), inspect them via `view_file`, and assert zero `console.error` / `pageerror` events.
 
 ## 6. Trust Inverse-Pyramid, Platform Reuse & AI-Ready Hygiene
