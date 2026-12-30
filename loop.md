@@ -157,7 +157,7 @@ B. 写入跨仓库通用避坑主题记忆与目标交付协议：
 - 若仓库仍保留 GitHub Actions 工作流，SHA-256 Git 仓库（64 位 Commit Hash）禁用 actions/checkout@v4（会报 client sha1; server sha256 失败），统一改用原生 git clone --depth 1 --branch "$BRANCH"（或 git init --object-format=sha256 + git fetch）配合最小只读权限。
 - L2 静态门禁（eslint.config.mjs + check:lines，沙盒本地执行，不依赖远程 GitHub Actions CI/CD）：在 eslint.config.mjs 中通过 no-restricted-syntax 禁用 fetch(..., { redirect: "error" })（改用 redirect: "manual" + 显式检查 3xx 状态码）；通过 check:lines 强制单文件 <= 500 行上限与存量超限文件冻结棘轮；所有 L2 Lint 报错消息必须采用 [banned] + [replacement] + [example path] 格式。
 - 业务/应用仓库必须提供仓库级 verify:coldstart 脚本（如 scripts/smoke-coldstart.mjs）执行隔离生产冷启动冒烟（健康 200、静态 Web 入口 200、未鉴权受保护接口 401）；所有 PR 转正/合并前必须通过 /home/stitch/.local/bin/stitch-delivery-gate 记录 5 项检查（tests/e2e/coldstart/seat_evidence/seat_ontology = PASS）且 verify 输出 GATE_PASS（新提交自动失效须重跑）。
-- 将 Stitch-loops 仓库根目录 diamond-delivery.md 中的 # 钻石 · 目标交付 完整原文（第 0–7 节，逐字保留、不加 YAML frontmatter）保存至工作区主题记忆 topics/diamond-delivery-spec.md，供全局置顶偏好第 11 条与 full-audit-and-e2e Skill 引用。
+- 将 Stitch-loops 仓库根目录 diamond-delivery.md 中的 # 钻石 · 目标交付 完整原文（添加标准 YAML description frontmatter 后，逐字保留第 0–7 节正文）保存至工作区主题记忆 topics/diamond-delivery-spec.md，供全局置顶偏好第 11 条与 full-audit-and-e2e Skill 引用。
 ```
 
 > 发送 Prompt 1 时，请将同仓库根目录 `diamond-delivery.md` 的完整原文一并附在消息末尾（或直接让新工作区 Stitch 从 `Stitch-loops` 读取）。
