@@ -4,7 +4,7 @@
 
 ## 一、全局置顶偏好（PINNED 级别，每次会话全量注入）
 
-以下 10 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
+以下 11 条为全局最高优先级偏好，在新工作区中通过「第五节第 2 步 · Prompt 1」即可一键写入：
 
 1. **自主技术与架构决策**
    - 规则：所有技术选型、架构调整、重构与清理均自主决策并推进（“能自己决策的就别找我”），仅在涉及重大产品方向或外部不可逆契约时才请示用户。
@@ -33,6 +33,8 @@
    - 规则：如果前序 PR（含 Draft PR 或待用户合并的正式 PR）尚未合并进 `main`，不得因此阻塞全局任务或后续波次；直接在该 PR 分支上继续开发（或将其工作带入后续推进），同时确保每个新/更新的 PR 依然直接面向 `main` 分支；若旧的 Draft PR 已被后续分支或新 PR 替代/过期，按第 10 条自主撤回/关闭。
 10. **阶段性 / 未完成验收 PR 采用 Draft 生命周期管理**
     - 规则：阶段性产出或尚未完成完整验收（含沙盒全量本地验证、实测 E2E 与彻底 CR）的 PR 必须先以 Draft 形式提出（防止误合并）；过期或已被后续提交/新 PR 替代的 Draft PR 由 Stitch 自主撤回/关闭；完成全部本地验证与 CR 后，再转为正式 PR（Ready for review），并在权限允许时按第 2 条直接合并至 `main`（不等待远程 GitHub Actions CI/CD；若显式要求人工合并则保持 Ready 等待合并）。
+11. **跨工作区默认目标交付协议（`diamond-delivery.md` → `topics/diamond-delivery-spec.md`）与职责分工**
+    - 规则：日常问答、需求澄清、调研分析与非代码类复杂交付遵循工作区主题记忆 `topics/diamond-delivery-spec.md`（从同仓库根目录 [`diamond-delivery.md`](./diamond-delivery.md) 原文导入的 `# 钻石 · 目标交付` 第 0–7 节）；代码 PR 验收与全仓自动化巡检在此基础上叠加 `full-audit-and-e2e` 与 `stitch-delivery-gate` 硬门禁体系（已有专用协议时不重复叠加通用席位）。
 
 ## 二、核心自定义 Skill：`full-audit-and-e2e`（融合 triad-delivery 工程体系）
 
@@ -131,7 +133,7 @@
 
 ### 第 2 步：一键导入全局偏好与跨仓库主题规范（直接复制发给新工作区 Stitch）
 
-**Prompt 1（写入全局置顶偏好 + 跨仓库避坑规范）**：
+**Prompt 1（写入全局置顶偏好 + 跨仓库避坑规范与目标交付协议）**：
 
 ```text
 请完成以下两项全局配置写入：
@@ -148,13 +150,17 @@ A. 写入全局置顶偏好（始终生效，全部标注为用户直接要求�
 8. 所有项目均为绿地/新项目：只要能更好达成核心目标，允许大段删除或重写历史代码，不保留沉没成本或向后兼容垫片。
 9. 全局任务或后续波次不因前序 PR（含 Draft PR 或待合并正式 PR）未合并进 main 而阻塞：若前序 PR 尚未合入，直接在该 PR 分支上继续开发（或带入后续推进），保持所有新/更新的 PR 直接面向 main 分支，并自主撤回/关闭已过期或被替代的旧 Draft PR。
 10. 阶段性或未完成验收的 PR 必须先以 Draft 形式提出（防止误合并）；过期或已被替代的 Draft PR 由你自主撤回/关闭；完成全部沙盒本地全量验证与彻底 CR 后再转为正式 PR（Ready for review），并在权限允许时按第 2 条直接合并到 main（不等待远程 GitHub Actions CI/CD；如显式要求人工合并则保持 Ready 等待我合并）。
+11. 跨工作区默认目标交付协议与职责分工：日常问答、需求澄清、调研分析与非代码类复杂交付遵循工作区主题记忆 topics/diamond-delivery-spec.md（对应本仓库 diamond-delivery.md 的 # 钻石 · 目标交付 规范）；代码 PR 验收与全仓自动化巡检在此基础上叠加 full-audit-and-e2e 与 stitch-delivery-gate 硬门禁体系（已有专用协议时不重复叠加通用席位）。
 
-B. 写入跨仓库通用避坑主题记忆：
+B. 写入跨仓库通用避坑主题记忆与目标交付协议：
 
 - 若仓库仍保留 GitHub Actions 工作流，SHA-256 Git 仓库（64 位 Commit Hash）禁用 actions/checkout@v4（会报 client sha1; server sha256 失败），统一改用原生 git clone --depth 1 --branch "$BRANCH"（或 git init --object-format=sha256 + git fetch）配合最小只读权限。
 - L2 静态门禁（eslint.config.mjs + check:lines，沙盒本地执行，不依赖远程 GitHub Actions CI/CD）：在 eslint.config.mjs 中通过 no-restricted-syntax 禁用 fetch(..., { redirect: "error" })（改用 redirect: "manual" + 显式检查 3xx 状态码）；通过 check:lines 强制单文件 <= 500 行上限与存量超限文件冻结棘轮；所有 L2 Lint 报错消息必须采用 [banned] + [replacement] + [example path] 格式。
 - 业务/应用仓库必须提供仓库级 verify:coldstart 脚本（如 scripts/smoke-coldstart.mjs）执行隔离生产冷启动冒烟（健康 200、静态 Web 入口 200、未鉴权受保护接口 401）；所有 PR 转正/合并前必须通过 /home/stitch/.local/bin/stitch-delivery-gate 记录 5 项检查（tests/e2e/coldstart/seat_evidence/seat_ontology = PASS）且 verify 输出 GATE_PASS（新提交自动失效须重跑）。
+- 将 Stitch-loops 仓库根目录 diamond-delivery.md 中的 # 钻石 · 目标交付 完整原文（第 0–7 节，逐字保留、不加 YAML frontmatter）保存至工作区主题记忆 topics/diamond-delivery-spec.md，供全局置顶偏好第 11 条与 full-audit-and-e2e Skill 引用。
 ```
+
+> 发送 Prompt 1 时，请将同仓库根目录 `diamond-delivery.md` 的完整原文一并附在消息末尾（或直接让新工作区 Stitch 从 `Stitch-loops` 读取）。
 
 ### 第 3 步：创建全仓审计 Loop、指标与 `full-audit-and-e2e` 自定义 Skill
 
@@ -216,7 +222,7 @@ metadata:
 
 # Full-Repo Correctness, Ontology Audit & E2E Acceptance
 
-> **Companion Spec & Division of Labor**: Daily Q&A, requirement clarification, research, and non-code complex deliveries follow [`diamond-delivery.md`](./diamond-delivery.md) (`# 钻石 · 目标交付`); code PR acceptance and full-repo patrols layer `full-audit-and-e2e` + `stitch-delivery-gate` on top without duplicating generic seats when a dedicated protocol already applies.
+> **Companion Spec & Division of Labor**: Daily Q&A, requirement clarification, research, and non-code complex deliveries follow `~/memory/default/topics/diamond-delivery-spec.md` (imported from `diamond-delivery.md` in `Stitch-loops`, `# 钻石 · 目标交付`); code PR acceptance and full-repo patrols layer `full-audit-and-e2e` + `stitch-delivery-gate` on top without duplicating generic seats when a dedicated protocol already applies.
 
 ## 1. Execution Model, Idle-Only & Repo Mode
 1. **Role Separation (Patrol vs Coding Task vs PR Review)**:
