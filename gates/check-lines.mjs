@@ -49,7 +49,7 @@ export const DEFAULT_IGNORE_DIRS = new Set([
 ]);
 
 function toPosixPath(relPath) {
-  return relPath.split(path.sep).join('/');
+  return relPath.replace(/\\/g, '/');
 }
 
 export function countLines(content) {

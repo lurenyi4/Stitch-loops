@@ -9,6 +9,7 @@ import {
   validateMessageContract,
   scanSourceWithStitchRules,
 } from '../gates/eslint-stitch-rules.mjs';
+import { shouldSelfScanFile } from '../scripts/lint-gates.mjs';
 
 test('all exported ESLint rule messages satisfy [banned] + [replacement] + [example]', () => {
   const all = [
@@ -181,4 +182,15 @@ test('negative: catches @ts-ignore, @ts-nocheck, and bare @ts-expect-error while
     scanSourceWithStitchRules(goodExpect, { filePath: 'src/a.ts' }).length,
     0,
   );
+});
+
+test('lint-gates self-scan excludes tests/ and gates/eslint-stitch-rules.mjs on both POSIX and Windows paths', () => {
+  assert.equal(shouldSelfScanFile('tests/eslint-stitch-rules.test.mjs'), false);
+  assert.equal(shouldSelfScanFile('tests\\eslint-stitch-rules.test.mjs'), false);
+  assert.equal(shouldSelfScanFile('gates/eslint-stitch-rules.mjs'), false);
+  assert.equal(shouldSelfScanFile('gates\\eslint-stitch-rules.mjs'), false);
+  assert.equal(shouldSelfScanFile('gates/check-lines.mjs'), true);
+  assert.equal(shouldSelfScanFile('gates\\check-lines.mjs'), true);
+  assert.equal(shouldSelfScanFile('scripts/lint-gates.mjs'), true);
+  assert.equal(shouldSelfScanFile('scripts\\lint-gates.mjs'), true);
 });

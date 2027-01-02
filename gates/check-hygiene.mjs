@@ -81,7 +81,7 @@ const COMPROMISE_TOKEN_RE = new RegExp(
 const SPEC_DOC_EXCLUSIONS = new Set(['loop.md', 'diamond-delivery.md']);
 
 function toPosixPath(relPath) {
-  return relPath.split(path.sep).join('/');
+  return relPath.replace(/\\/g, '/');
 }
 
 function walkFiles(rootDir, currentDir, out) {
