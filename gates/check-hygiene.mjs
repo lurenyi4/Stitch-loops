@@ -31,34 +31,12 @@ export { checkCiWorkflows };
 export const DEFAULT_COMPROMISE_FREEZE_FILE = '.hygiene-compromise-freeze.json';
 
 const IGNORE_DIRS = new Set([
-  '.git',
-  'node_modules',
-  'dist',
-  'build',
-  'coverage',
-  '.next',
-  '.turbo',
-  'out',
+  '.git', 'node_modules', 'dist', 'build', 'coverage', '.next', '.turbo', 'out',
 ]);
 
 const TEXT_EXTENSIONS = new Set([
-  '.js',
-  '.mjs',
-  '.cjs',
-  '.ts',
-  '.tsx',
-  '.jsx',
-  '.mts',
-  '.cts',
-  '.json',
-  '.md',
-  '.yml',
-  '.yaml',
-  '.sh',
-  '.py',
-  '.go',
-  '.rs',
-  '.toml',
+  '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.mts', '.cts',
+  '.json', '.md', '.yml', '.yaml', '.sh', '.py', '.go', '.rs', '.toml',
 ]);
 
 // Constructed dynamically so this gate file passes its own hygiene scan cleanly.
@@ -284,6 +262,10 @@ export function checkStructuredCompromises(rootDir, files, freezeFile) {
 /**
  * 6. Required Gate Scripts & Hooks Check (--mode=app)
  */
+export const REQUIRED_APP_SCRIPTS = [
+  'lint', 'typecheck', 'check:lines', 'verify:coldstart', 'verify:all',
+];
+
 export function checkRequiredAppGates(rootDir) {
   const violations = [];
   const pkgPath = path.join(rootDir, 'package.json');
@@ -293,16 +275,15 @@ export function checkRequiredAppGates(rootDir) {
       file: 'package.json',
       line: 1,
       message:
-        '[banned] Missing package.json in app mode. [replacement] Define package.json with required gate scripts (lint, typecheck, check:lines, verify:coldstart, hooks:install/prepare). [example] { "scripts": { "lint": "...", "typecheck": "...", "check:lines": "...", "verify:coldstart": "...", "hooks:install": "..." } }',
+        '[banned] Missing package.json in app mode. [replacement] Define package.json with required gate scripts (lint, typecheck, check:lines, verify:coldstart, verify:all, hooks:install/prepare). [example] { "scripts": { "lint": "...", "typecheck": "...", "check:lines": "...", "verify:coldstart": "...", "verify:all": "...", "hooks:install": "..." } }',
     });
     return violations;
   }
 
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const scripts = pkg.scripts ?? {};
-  const required = ['lint', 'typecheck', 'check:lines', 'verify:coldstart'];
 
-  for (const name of required) {
+  for (const name of REQUIRED_APP_SCRIPTS) {
     if (!scripts[name]) {
       violations.push({
         check: 'required-app-gates',
@@ -411,6 +392,33 @@ export function runSelfTest() {
       "name: Good\non:\n  push:\n    branches: [main]\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\njobs:\n  t:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    defaults:\n      run:\n        shell: bash\n    steps:\n      - run: npm test\n");
     const goodRes = runHygieneChecks({ rootDir: goodDir });
     if (!goodRes.ok) failures.push(`Expected known-good fixture to pass, got: ${JSON.stringify(goodRes.violations)}`);
+    else passed += 1;
+
+    const appBaseScripts = {
+      lint: 'eslint .',
+      typecheck: 'tsc --noEmit',
+      'check:lines': 'node gates/check-lines.mjs',
+      'verify:coldstart': 'node scripts/coldstart.mjs',
+      'hooks:install': 'node scripts/setup-hooks.mjs',
+      prepare: 'node scripts/setup-hooks.mjs --safe',
+    };
+    const badAppDir = path.join(tmpDir, 'bad-app');
+    write(badAppDir, 'package.json', JSON.stringify({ scripts: appBaseScripts }));
+    write(badAppDir, '.githooks/pre-commit', '#!/usr/bin/env sh\n');
+    write(badAppDir, '.githooks/pre-push', '#!/usr/bin/env sh\n');
+    const badAppRes = runHygieneChecks({ rootDir: badAppDir, mode: 'app' });
+    if (!badAppRes.violations.some((v) => v.check === 'required-app-gates' && v.message.includes('verify:all'))) {
+      failures.push('Expected --mode=app fixture missing verify:all to fail required-app-gates.');
+    } else {
+      passed += 1;
+    }
+
+    const goodAppDir = path.join(tmpDir, 'good-app');
+    write(goodAppDir, 'package.json', JSON.stringify({ scripts: { ...appBaseScripts, 'verify:all': 'npm test' } }));
+    write(goodAppDir, '.githooks/pre-commit', '#!/usr/bin/env sh\n');
+    write(goodAppDir, '.githooks/pre-push', '#!/usr/bin/env sh\n');
+    const goodAppRes = runHygieneChecks({ rootDir: goodAppDir, mode: 'app' });
+    if (!goodAppRes.ok) failures.push(`Expected --mode=app fixture with verify:all to pass, got: ${JSON.stringify(goodAppRes.violations)}`);
     else passed += 1;
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

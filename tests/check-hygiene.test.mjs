@@ -183,21 +183,41 @@ test('required gate scripts check (--mode=app): enforces scripts and .githooks',
   });
 
   withTempDir((dir) => {
+    const baseScripts = {
+      lint: 'eslint .',
+      typecheck: 'tsc --noEmit',
+      'check:lines': 'node gates/check-lines.mjs',
+      'verify:coldstart': 'node scripts/coldstart.mjs',
+      'hooks:install': 'node scripts/setup-hooks.mjs',
+      prepare: 'node scripts/setup-hooks.mjs --safe',
+    };
+    writeFile(dir, '.githooks/pre-commit', '#!/usr/bin/env sh\n');
+    writeFile(dir, '.githooks/pre-push', '#!/usr/bin/env sh\n');
+
+    // Missing only verify:all must fail closed
+    writeFile(dir, 'package.json', JSON.stringify({ scripts: baseScripts }));
+    const missingVerifyAll = runHygieneChecks({ rootDir: dir, mode: 'app' });
+    assert.equal(missingVerifyAll.ok, false);
+    assert.ok(
+      missingVerifyAll.violations.some(
+        (v) =>
+          v.check === 'required-app-gates' && v.message.includes('verify:all'),
+      ),
+      `Expected missing verify:all violation, got: ${JSON.stringify(missingVerifyAll.violations)}`,
+    );
+
+    // Adding verify:all makes the app fixture pass
     writeFile(
       dir,
       'package.json',
       JSON.stringify({
         scripts: {
-          lint: 'eslint .',
-          typecheck: 'tsc --noEmit',
-          'check:lines': 'node gates/check-lines.mjs',
-          'verify:coldstart': 'node scripts/coldstart.mjs',
-          'hooks:install': 'node scripts/setup-hooks.mjs',
+          ...baseScripts,
+          'verify:all':
+            'npm run check:lines && npm run lint && npm run typecheck && npm test && npm run verify:coldstart',
         },
       }),
     );
-    writeFile(dir, '.githooks/pre-commit', '#!/usr/bin/env sh\n');
-    writeFile(dir, '.githooks/pre-push', '#!/usr/bin/env sh\n');
     const res = runHygieneChecks({ rootDir: dir, mode: 'app' });
     assert.equal(res.ok, true, JSON.stringify(res.violations));
   });
@@ -429,7 +449,7 @@ jobs:
 test('check-hygiene --self-test passes programmatically and via CLI', () => {
   const res = runSelfTest();
   assert.equal(res.ok, true, JSON.stringify(res.failures));
-  assert.ok(res.passed >= 7);
+  assert.ok(res.passed >= 9);
 
   const cli = spawnSync(process.execPath, ['gates/check-hygiene.mjs', '--self-test'], {
     encoding: 'utf8',
