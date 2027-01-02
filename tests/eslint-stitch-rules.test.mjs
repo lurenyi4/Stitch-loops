@@ -134,6 +134,7 @@ test('negative: catches focused/skipped test weakening in test files and allows 
     `test.skip();`,
     `it.skip('unconditional skip', () => {});`,
     `test.skip(isWin);`,
+    `test.skip(true);`,
     `test.skip(isWin, '');`,
   ];
 
@@ -193,4 +194,84 @@ test('lint-gates self-scan excludes tests/ and gates/eslint-stitch-rules.mjs on 
   assert.equal(shouldSelfScanFile('gates\\check-lines.mjs'), true);
   assert.equal(shouldSelfScanFile('scripts/lint-gates.mjs'), true);
   assert.equal(shouldSelfScanFile('scripts\\lint-gates.mjs'), true);
+});
+
+test('exported ESLint AST selectors avoid unsatisfiable > :matches(... > ...) and cover both direct and awaited *.json()', () => {
+  const allRules = [
+    ...STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+    ...STITCH_TEST_RESTRICTED_SYNTAX,
+  ];
+  assert.ok(allRules.length >= 13);
+
+  const hasBalancedDelimiters = (selector) => {
+    const stack = [];
+    const pairs = { ')': '(', ']': '[' };
+    let inSingle = false;
+    let inDouble = false;
+    let inRegex = false;
+    for (let i = 0; i < selector.length; i += 1) {
+      const ch = selector[i];
+      const prev = selector[i - 1];
+      if (ch === "'" && !inDouble && !inRegex && prev !== '\\') {
+        inSingle = !inSingle;
+      } else if (ch === '"' && !inSingle && !inRegex && prev !== '\\') {
+        inDouble = !inDouble;
+      } else if (ch === '/' && !inSingle && !inDouble && prev !== '\\') {
+        inRegex = !inRegex;
+      } else if (!inSingle && !inDouble && !inRegex) {
+        if (ch === '(' || ch === '[') stack.push(ch);
+        else if (ch === ')' || ch === ']') {
+          if (stack.pop() !== pairs[ch]) return false;
+        }
+      }
+    }
+    return !inSingle && !inDouble && !inRegex && stack.length === 0;
+  };
+
+  for (const rule of allRules) {
+    assert.ok(
+      typeof rule.selector === 'string' && rule.selector.trim().length > 0,
+      `Rule ${rule.id} must define a non-empty selector`,
+    );
+    assert.equal(
+      hasBalancedDelimiters(rule.selector),
+      true,
+      `Rule ${rule.id} has unbalanced selector delimiters: ${rule.selector}`,
+    );
+    assert.equal(
+      />\s*:matches\([^)]*>/.test(rule.selector),
+      false,
+      `Rule ${rule.id} contains unsatisfiable "> :matches(... > ...)" selector: ${rule.selector}`,
+    );
+  }
+
+  const directJsonRule = STITCH_PRODUCTION_RESTRICTED_SYNTAX.find(
+    (r) => r.id === 'no-unvalidated-response-json-as',
+  );
+  const awaitedJsonRule = STITCH_PRODUCTION_RESTRICTED_SYNTAX.find(
+    (r) => r.id === 'no-unvalidated-await-response-json-as',
+  );
+  assert.ok(directJsonRule, 'Missing direct res.json() assertion rule');
+  assert.ok(awaitedJsonRule, 'Missing awaited (await res.json()) assertion rule');
+  assert.ok(
+    directJsonRule.selector.endsWith(
+      "> CallExpression[callee.property.name='json']",
+    ),
+    `Unexpected direct selector: ${directJsonRule.selector}`,
+  );
+  assert.ok(
+    awaitedJsonRule.selector.endsWith(
+      "> AwaitExpression > CallExpression[callee.property.name='json']",
+    ),
+    `Unexpected awaited selector: ${awaitedJsonRule.selector}`,
+  );
+
+  const skipNoReasonRule = STITCH_TEST_RESTRICTED_SYNTAX.find(
+    (r) => r.id === 'no-bare-test-skip-no-reason',
+  );
+  assert.ok(skipNoReasonRule);
+  assert.ok(
+    skipNoReasonRule.selector.includes("[arguments.0.raw=/^['\"]/]"),
+    'no-bare-test-skip-no-reason should require string literal quotes so test.skip(true) is caught',
+  );
 });

@@ -42,9 +42,16 @@ export const STITCH_PRODUCTION_RESTRICTED_SYNTAX = Object.freeze([
   {
     id: 'no-unvalidated-response-json-as',
     selector:
-      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > :matches(CallExpression[callee.property.name='json'], AwaitExpression > CallExpression[callee.property.name='json'])",
+      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > CallExpression[callee.property.name='json']",
     message:
       '[banned] Unvalidated *.json() type assertion bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
+  },
+  {
+    id: 'no-unvalidated-await-response-json-as',
+    selector:
+      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > AwaitExpression > CallExpression[callee.property.name='json']",
+    message:
+      '[banned] Unvalidated (await *.json()) type assertion bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
   },
   {
     id: 'no-unvalidated-json-parse-as',
@@ -101,7 +108,7 @@ export const STITCH_TEST_RESTRICTED_SYNTAX = Object.freeze([
   {
     id: 'no-bare-test-skip-no-reason',
     selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip'][arguments.length=1]:not([arguments.0.type='Literal'])",
+      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip'][arguments.length=1]:not([arguments.0.type='Literal'][arguments.0.raw=/^['\"]/])",
     message:
       '[banned] test.skip(condition) without an explicit reason string hides why coverage was bypassed (Principle 2). [replacement] Pass a non-empty reason string as the second argument. [example] test.skip(isWindows, "POSIX chmod semantics not applicable on Windows")',
   },
@@ -203,42 +210,68 @@ function lineAtIndex(source, index) {
   return line;
 }
 
+function ruleMessageById(entries, id) {
+  const entry = entries.find((item) => item.id === id);
+  if (!entry) {
+    throw new Error(`Unknown Stitch rule id: ${id}`);
+  }
+  return entry.message;
+}
+
 const STATIC_PROD_PATTERNS = [
   {
     id: 'no-fetch-redirect-error',
     regex:
       /\bfetch\s*\([\s\S]{0,240}?['"]?redirect['"]?\s*:\s*(?:['"]error['"]|`error`)/g,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[0].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-fetch-redirect-error',
+    ),
   },
   {
     id: 'no-unvalidated-response-json-as',
     regex:
       /(?:\(\s*(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)\s*\)|(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\))\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[2].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-unvalidated-response-json-as',
+    ),
   },
   {
     id: 'no-unvalidated-response-json-angle-cast',
     regex:
       /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(?\s*(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)/g,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[2].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-unvalidated-response-json-as',
+    ),
   },
   {
     id: 'no-unvalidated-json-parse-as',
     regex:
       /(?:\(\s*)?JSON\.parse\s*\([^)]*\)\s*\)?\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[3].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-unvalidated-json-parse-as',
+    ),
   },
   {
     id: 'no-unvalidated-json-parse-angle-cast',
     regex:
       /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(?\s*JSON\.parse\s*\([^)]*\)/g,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[3].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-unvalidated-json-parse-as',
+    ),
   },
   {
     id: 'no-raw-ctx-payload-driver-passthrough',
     regex:
       /\b(?:[\w$]+\.)?(?:\w*(?:exec|execute|run|dispatch|merge|apply|drive|driver|invoke)\w*)\s*\([^)]*\bctx\.payload\b/gi,
-    message: STITCH_PRODUCTION_RESTRICTED_SYNTAX[4].message,
+    message: ruleMessageById(
+      STITCH_PRODUCTION_RESTRICTED_SYNTAX,
+      'no-raw-ctx-payload-driver-passthrough',
+    ),
   },
 ];
 
@@ -246,35 +279,50 @@ const STATIC_TEST_PATTERNS = [
   {
     id: 'no-focused-test-only',
     regex: /\b(?:test|it|describe)\.only\s*\(/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[0].message,
+    message: ruleMessageById(
+      STITCH_TEST_RESTRICTED_SYNTAX,
+      'no-focused-test-only',
+    ),
   },
   {
     id: 'no-test-fixme',
     regex: /\b(?:test|it|describe)\.fixme\s*\(/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[1].message,
+    message: ruleMessageById(STITCH_TEST_RESTRICTED_SYNTAX, 'no-test-fixme'),
   },
   {
     id: 'no-bare-test-skip-empty',
     regex: /\b(?:test|it|describe)\.skip\s*\(\s*\)/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[2].message,
+    message: ruleMessageById(
+      STITCH_TEST_RESTRICTED_SYNTAX,
+      'no-bare-test-skip-empty',
+    ),
   },
   {
     id: 'no-bare-test-skip-callback',
     regex:
       /\b(?:test|it|describe)\.skip\s*\(\s*(?:['"`][^'"`]*['"`])\s*,\s*(?:async\s*)?(?:\(|function\b)/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[3].message,
+    message: ruleMessageById(
+      STITCH_TEST_RESTRICTED_SYNTAX,
+      'no-bare-test-skip-callback',
+    ),
   },
   {
     id: 'no-bare-test-skip-no-reason',
     regex:
       /\b(?:test|it|describe)\.skip\s*\(\s*(?!['"`][^'"`]+['"`]\s*\))[^,)]+\s*\)/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[4].message,
+    message: ruleMessageById(
+      STITCH_TEST_RESTRICTED_SYNTAX,
+      'no-bare-test-skip-no-reason',
+    ),
   },
   {
     id: 'no-bare-test-skip-empty-reason',
     regex:
       /\b(?:test|it|describe)\.skip\s*\(\s*(?:['"`]['"`]|[^,)]+,\s*['"`]\s*['"`])\s*\)/g,
-    message: STITCH_TEST_RESTRICTED_SYNTAX[5].message,
+    message: ruleMessageById(
+      STITCH_TEST_RESTRICTED_SYNTAX,
+      'no-bare-test-skip-empty-reason',
+    ),
   },
 ];
 

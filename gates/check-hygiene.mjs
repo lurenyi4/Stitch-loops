@@ -220,9 +220,19 @@ function loadCompromiseFreeze(rootDir, freezeFile) {
     : path.join(rootDir, freezeFile);
   if (!fs.existsSync(freezePath)) return {};
   const parsed = JSON.parse(fs.readFileSync(freezePath, 'utf8'));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(
+      `[banned] Invalid compromise freeze file at ${freezePath}: expected JSON object mapping relative path to non-negative integer count. [replacement] Use {"path/to/file.mjs": 1}. [example] { "src/legacy.mjs": 1 }`,
+    );
+  }
   const normalized = {};
   for (const [key, val] of Object.entries(parsed)) {
-    normalized[toPosixPath(key)] = Number(val);
+    if (typeof val !== 'number' || !Number.isInteger(val) || val < 0) {
+      throw new Error(
+        `[banned] Invalid compromise freeze count for ${key}: must be a non-negative integer. [replacement] Set a non-negative integer count in ${freezeFile}. [example] { "${key}": 1 }`,
+      );
+    }
+    normalized[toPosixPath(key)] = val;
   }
   return normalized;
 }

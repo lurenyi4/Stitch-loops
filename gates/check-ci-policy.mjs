@@ -162,6 +162,11 @@ export function checkCiWorkflows(rootDir) {
 
     const jobs = parseWorkflowJobs(lines);
     for (const job of jobs) {
+      const stepsIdx = job.lines.findIndex(
+        (l) => stripYamlComment(l).trim() === 'steps:',
+      );
+      const jobHeaderLines =
+        stepsIdx === -1 ? job.lines : job.lines.slice(0, stepsIdx);
       const jobText = job.lines.map(stripYamlComment).join('\n');
       const hasMatrix = /\bmatrix\s*:/.test(jobText);
 
@@ -183,7 +188,7 @@ export function checkCiWorkflows(rootDir) {
         );
         if (osMatches.size >= 2) {
           const jobHasBashDefault =
-            workflowHasBashDefault || hasBashShellDefault(job.lines);
+            workflowHasBashDefault || hasBashShellDefault(jobHeaderLines);
           if (!jobHasBashDefault) {
             const steps = parseJobSteps(job.lines, job.startLine);
             const runStepsMissingBash = steps.filter((step) => {
@@ -208,10 +213,7 @@ export function checkCiWorkflows(rootDir) {
 
       const jobHasLinuxIf =
         /\bif\s*:[^\n]*runner\.os\s*==\s*['"]Linux['"]/.test(
-          job.lines
-            .slice(0, 15)
-            .map(stripYamlComment)
-            .join('\n'),
+          jobHeaderLines.map(stripYamlComment).join('\n'),
         );
       const steps = parseJobSteps(job.lines, job.startLine);
       for (const step of steps) {

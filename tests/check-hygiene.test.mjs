@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runHygieneChecks } from '../gates/check-hygiene.mjs';
+import { runHygieneChecks, checkCiWorkflows } from '../gates/check-hygiene.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-hygiene-'));
@@ -195,5 +195,100 @@ test('required gate scripts check (--mode=app): enforces scripts and .githooks',
     writeFile(dir, '.githooks/pre-push', '#!/usr/bin/env sh\n');
     const res = runHygieneChecks({ rootDir: dir, mode: 'app' });
     assert.equal(res.ok, true, JSON.stringify(res.violations));
+  });
+});
+
+test('3-OS CI policy regression: step 1 Linux if does not bypass unguarded step 2 --with-deps', () => {
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/step1-bypass.yml',
+      `name: Step1 Linux Guard Bypass Regression
+on: [push]
+jobs:
+  e2e:
+    runs-on: \${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Linux-only prep
+        if: runner.os == 'Linux'
+        run: echo "linux prep"
+      - name: Unguarded playwright install
+        run: npx playwright install --with-deps chromium
+`,
+    );
+    const violations = checkCiWorkflows(dir);
+    assert.ok(
+      violations.some((v) => v.check === 'ci-playwright-with-deps-linux-only'),
+      `Expected ci-playwright-with-deps-linux-only violation, got: ${JSON.stringify(violations)}`,
+    );
+  });
+
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/job-level-linux.yml',
+      `name: Job-Level Linux Guard
+on: [push]
+jobs:
+  e2e:
+    if: runner.os == 'Linux'
+    runs-on: \${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Guarded by job-level if
+        run: npx playwright install --with-deps chromium
+`,
+    );
+    const violations = checkCiWorkflows(dir);
+    assert.deepEqual(violations, []);
+  });
+});
+
+test('structured compromise freeze: malformed freeze file fails closed instead of producing NaN', () => {
+  withTempDir((dir) => {
+    writeFile(dir, 'src/a.mjs', `// HACK: quick fix\nexport const a = 1;\n`);
+    writeFile(
+      dir,
+      '.hygiene-compromise-freeze.json',
+      JSON.stringify({ 'src/a.mjs': 'not-a-number' }),
+    );
+    assert.throws(
+      () => runHygieneChecks({ rootDir: dir }),
+      /Invalid compromise freeze count/,
+    );
+  });
+
+  withTempDir((dir) => {
+    writeFile(dir, 'src/a.mjs', `// HACK: quick fix\nexport const a = 1;\n`);
+    writeFile(
+      dir,
+      '.hygiene-compromise-freeze.json',
+      JSON.stringify({ 'src/a.mjs': -1 }),
+    );
+    assert.throws(
+      () => runHygieneChecks({ rootDir: dir }),
+      /Invalid compromise freeze count/,
+    );
+  });
+
+  withTempDir((dir) => {
+    writeFile(dir, '.hygiene-compromise-freeze.json', JSON.stringify(['bad']));
+    assert.throws(
+      () => runHygieneChecks({ rootDir: dir }),
+      /Invalid compromise freeze file/,
+    );
   });
 });

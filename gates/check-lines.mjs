@@ -118,6 +118,15 @@ function loadFreezeMap(rootDir, freezeFile) {
 export function checkLineLimits(options = {}) {
   const rootDir = path.resolve(options.rootDir ?? process.cwd());
   const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
+  if (
+    typeof maxLines !== 'number' ||
+    !Number.isInteger(maxLines) ||
+    maxLines <= 0
+  ) {
+    throw new Error(
+      `[banned] Invalid maxLines ceiling "${maxLines}": must be a positive integer. [replacement] Pass a positive integer via --max-lines. [example] node gates/check-lines.mjs --max-lines 500`,
+    );
+  }
   const freezeFile =
     options.freezeFile === undefined ? DEFAULT_FREEZE_FILE : options.freezeFile;
   const extensions = options.extensions ?? DEFAULT_SOURCE_EXTENSIONS;

@@ -73,3 +73,20 @@ test('freeze ratchet allows frozen file <= ceiling, hints when shrunk, and fails
     assert.equal(res.violations[0].ceiling, 620);
   });
 });
+
+test('fails closed on invalid maxLines values (NaN, 0, negative)', () => {
+  withTempDir((dir) => {
+    assert.throws(
+      () => checkLineLimits({ rootDir: dir, maxLines: Number.NaN }),
+      /Invalid maxLines ceiling/,
+    );
+    assert.throws(
+      () => checkLineLimits({ rootDir: dir, maxLines: 0 }),
+      /Invalid maxLines ceiling/,
+    );
+    assert.throws(
+      () => checkLineLimits({ rootDir: dir, maxLines: -10 }),
+      /Invalid maxLines ceiling/,
+    );
+  });
+});
