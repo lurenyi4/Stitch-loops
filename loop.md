@@ -151,6 +151,24 @@
 - **单仓单合并 PR**：最多 1 个面向 `main` 的 open PR，严禁堆叠 PR 或特征分支 `base_branch`，派发前先查 `gh pr list --state open`，冗余 Draft PR 自主关闭。
 - **勿将纯规范参考仓（如 `lurenyi4/triad-delivery`）接入业务仓库列表**：避免巡检误报缺少 Playwright E2E 拉低指标。
 
+### AI-Native 软件与混合控制面架构及 UX 标准（AI-Native Software & Hybrid Control Plane）
+
+- **核心前提与两大反模式（Core Premise & Two Anti-Patterns）**：
+  - AI-Native 软件将**人类意图（输入）**、**概率推理（编译器/规划器）**、**确定性系统内核（执行底座）**与**自适应混合控制面（UI + 直接操纵）**耦合为一体。
+  - 严禁滑向两类极端反模式：(1) **传统软件 + AI 侧边栏**（拿掉 AI 后应用仍原封不动）；(2) **纯聊天套壳（Chat-Wrapper）**（把空间微调、批量对比与精确状态控制硬塞进对话流，违背人机带宽规律）。
+- **五大架构支柱（Five Architectural Pillars）**：
+  1. **意图优先 + 双向混合控制面（Intent-First + Bidirectional Hybrid Control Plane）**：自然语言将目标与约束编译为结构化计划/预览（`Preview / Diff`），以直接操纵控件呈现；用户在 UI 控件上的手动修改**必须**作为结构化上下文回写给 AI（UI-to-context writeback），确保 AI 永不猜测或静默覆盖人工编辑；用受控的原子化按需 UI 组件替代臃肿的静态设置页，并将 AI 推理与工具调用日志隔离进可展开的审计抽屉（audit drawer）。
+  2. **状态、溯源与三层记忆——单一真值源（State, Provenance & 3-Layer Memory / Shared Ground Truth）**：将溯源（`actor`、`intent`、`source evidence`、`timestamp`、`Diff/Rollback`）作为一等公民；建立三层记忆——**工作上下文（Working Context）**、**情景轨迹（Episodic Trace，供可回放审计与评测）**、以及**人工策展的持久记忆（Durable Memory，区分用户显式声明与系统推断规则并具备冲突消解机制）**；人类 UI 与 AI 读取状态共享同一份真值源（配合敏感字段脱敏、折叠上下文及无头 CLI/MCP 入口）。
+  3. **概率规划器 + 确定性护栏（Probabilistic Planner + Deterministic Guardrails）**：严禁用 Prompt 强制执行权限校验、Schema 约束、状态机跃迁或外部写入；构建**即便没有 AI 也安全**的确定性内核，配合异步优先、可恢复（async-first resumable）运行时以及在向用户呈现结果前的内部自检闭环。
+  4. **校准自治与诚实归因（Calibrated Autonomy & Honest Attribution）**：按风险与可逆性分级门禁——可逆步骤自动执行并提供撤销（undo）；不可逆、高成本或外部变更一律挂起至**影响与证据决策卡（Impact & Evidence Decision Card）**待确认；执行诚实失败归因（区分模型能力边界 vs. 外部配额/网络故障 vs. 本地前置条件缺失）并提供直达恢复动作，同时严格隔离不可信数据与控制指令。
+  5. **评测驱动演进飞轮（Eval-Driven Evolution Flywheel）**：可回放轨迹（replayable traces）→ 回归评测（regression evals）；人类纠偏一次 → 写入记忆；同类缺陷复发 `>= 2` 次 → 升格为确定性静态门禁 / 测试 / 安全默认值。
+- **冷启动五步构建法（Five-Step Cold-Start Build Method）**：
+  1. **定义核心对象与最终交付物**（而非先画菜单或页面树）。
+  2. **构建脱离 AI 亦安全的确定性内核**（Schema、权限、状态跃迁与外部写入护栏）。
+  3. **设计上下文感知、三层记忆与 UI-to-Context 双向回写**（共享单一真值源 + 脱敏与 CLI/MCP 入口）。
+  4. **构建统一意图入口与按需混合决策/预览界面**（渐进式 Lite vs. Full Workbench、草稿/光标/焦点保持、`prefers-reduced-motion` 无障碍支持）。
+  5. **接通冷启动零状态自检与诚实归因/恢复路径**（开箱即用校验、失败分类归因与一键恢复）。
+
 ## 五、新工作区一键迁移操作清单
 
 ### 第 1 步：初始化工作区基础连接与权限预检
@@ -194,6 +212,7 @@ B. 写入跨仓库通用主题记忆与目标交付协议：
 - 3-OS GitHub Actions CI 矩阵标准：所有业务仓库 CI 配置 ubuntu-latest、macos-latest、windows-latest（fail-fast: false），显式声明 shell: bash；SHA-256 仓库禁用 actions/checkout@v4，改用原生 git clone 或 git init --object-format=sha256 + git config core.autocrlf false + git fetch；Playwright --with-deps 仅在 runner.os == 'Linux' 启用；Linux 容器专用 docker / services: postgres 保留在 ubuntu-latest；保持本地沙盒验证 + 双席 CR + stitch-delivery-gate 作为快速合并基准。
 - 复发 >= 2 次同类缺陷自动升格 L1/L2 静态门禁（ESLint / TypeScript / AST / check:lines 单文件 <= 500 行冻结棘轮），报错统一采用 [banned] + [replacement] + [example path] 格式。
 - 业务仓库必须在 package.json 定义单一 verify:all 脚本（由 check-hygiene --mode=app 强制校验）串联全部静态门禁/--self-test/全量单测与 DB 测试/全量已提交 Playwright 或 CLI E2E/verify:coldstart，多波次交接与转 Ready/合并严禁跳过既有 E2E；每个 PR 波次交接及转正/合并前必须实际执行 /home/stitch/.local/bin/stitch-delivery-gate record（全部 5 项）并核验 verify 输出 GATE_PASS；安全/鉴权/摘要绑定/溯源加固 PR 须由零锚点本体席核验既有真实 UI 面板、API 调用方与已提交 E2E 兼容性。
+- AI-Native 软件与混合控制面标准：耦合人类意图、概率规划器、确定性内核与自适应混合控制面（避免“传统软件 + AI 侧边栏”与“纯聊天套壳”反模式）；落实五大支柱（意图优先 + UI-to-context 双向回写与按需原子控件/审计抽屉；状态/一等溯源/三层记忆共享单一真值源 + CLI/MCP 入口；概率规划 + 无 AI 亦安全的确定性护栏与异步可恢复自检；按风险与可逆性校准自治 + Impact & Evidence Decision Card + 诚实失败归因与不可信数据隔离；可回放轨迹 -> 回归评测、一次纠偏 -> 记忆、>=2 次复发 -> 静态门禁/测试/默认值）与冷启动五步构建法（核心对象 -> 确定性内核 -> 上下文/三层记忆/UI 回写 -> 统一意图入口与渐进 Lite/Full Workbench + 草稿/光标/焦点保持 + prefers-reduced-motion -> 零状态自检与诚实归因恢复）。
 - 将 Stitch-loops 根目录 diamond-delivery.md 原文（添加标准 YAML description frontmatter，逐字保留第 0–7 节）保存至 topics/diamond-delivery-spec.md。
 ```
 
@@ -323,6 +342,7 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial, 
 ## 5. Real-Environment E2E Acceptance & Greenfield Frontend UX
 
 - **Real Stack Verification, Persistent Assets & `run-web-app`**: Boot the actual frontend + backend + persistence (mock external networks only at the outer edge). Persist reusable Playwright assets (`playwright.config.*`, Page Objects, fixtures, specs) for UI/HTTP repos or real CLI/process E2E for non-UI repos (waive E2E only for pure-docs changes). During patrol/PR review, follow `run-web-app` (`start_server.sh`, never edit `/tmp/repos/`, never run `pkill`).
+- **AI-Native Software & Hybrid Control Plane UX Standard**: Greenfield AI-Native apps follow the **AI-Native Software & Hybrid Control Plane** standard (`loop.md §4`): avoid both "traditional app + AI sidebar" and pure "chat-wrapper" anti-patterns; enforce bidirectional UI-to-context writeback (manual control edits write back as structured context so AI never overwrites human edits), shared UI/AI ground truth with first-class provenance (`actor`, `intent`, `source evidence`, `timestamp`, `Diff/Rollback`) and 3-layer memory, deterministic kernel guardrails safe without AI, Impact & Evidence Decision Cards for irreversible/costly/external mutations, progressive Lite vs. Full Workbench surfaces with draft/cursor/focus preservation and `prefers-reduced-motion`, and honest failure attribution with direct recovery actions.
 - **No-Shortcut Blank-Context Real-Human-User Walkthrough & 6-Point Human Usability Friction Report**: In addition to automated specs, dispatch a **blank-context subagent acting as a first-time real human user** starting from a **zero-state real entry point** (logged-out / first-open landing page / first CLI invocation) through the complete core business journey (browse/login -> create/submit -> state transitions -> reload/persistence), using **at least 1 realistic high-complexity third-party ecosystem input** (Principle 1) and verifying **first-run out-of-the-box readiness** (localized default UI, usable default presets/configs, discoverable core entrypoints). Output a structured **6-Point Human Usability Friction Report**:
   1. **First-Glance Clarity (Without Docs)**: Immediate clarity on screen purpose, primary action, and system state.
   2. **Copy & Terminology Hygiene**: Plain, consistent human-friendly copy (no raw backend jargon, untranslated mixed-language UI, or misleading hardcoded demo defaults).
