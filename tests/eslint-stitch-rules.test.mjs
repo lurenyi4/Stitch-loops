@@ -62,46 +62,85 @@ test('negative: catches fetch(..., { redirect: "error" }) literal and template l
   );
 });
 
-test('negative: catches unvalidated *.json() type assertions while allowing as unknown', () => {
-  const badAs = `const user = (await res.json()) as UserDto;`;
-  const badAngle = `const user = <UserDto>(await res.json());`;
-  const goodUnknown = `const raw = (await res.json()) as unknown;`;
+test('negative: catches unvalidated *.json() single and double-cast assertions while allowing single unknown', () => {
+  const badAs = [
+    `const user = (await res.json()) as UserDto;`,
+    `const user = (await res.json()) as unknown as UserDto;`,
+    `const user = res.json() as unknown as UserDto;`,
+    `const user = (<unknown>(await res.json())) as UserDto;`,
+  ];
+  const badAngle = [
+    `const user = <UserDto>(await res.json());`,
+    `const user = <UserDto>(<unknown>(await res.json()));`,
+  ];
+  const goodUnknown = [
+    `const raw = (await res.json()) as unknown;`,
+    `const raw = <unknown>(await res.json());`,
+  ];
 
-  assert.ok(
-    scanSourceWithStitchRules(badAs, { filePath: 'src/client.ts' }).some(
-      (v) => v.ruleId === 'no-unvalidated-response-json-as',
-    ),
-  );
-  assert.ok(
-    scanSourceWithStitchRules(badAngle, { filePath: 'src/client.ts' }).some(
-      (v) => v.ruleId === 'no-unvalidated-response-json-angle-cast',
-    ),
-  );
-  assert.equal(
-    scanSourceWithStitchRules(goodUnknown, { filePath: 'src/client.ts' }).length,
-    0,
-  );
+  for (const snippet of badAs) {
+    assert.ok(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/client.ts' }).some(
+        (v) => v.ruleId === 'no-unvalidated-response-json-as',
+      ),
+      `Expected no-unvalidated-response-json-as for: ${snippet}`,
+    );
+  }
+  for (const snippet of badAngle) {
+    assert.ok(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/client.ts' }).some(
+        (v) => v.ruleId === 'no-unvalidated-response-json-angle-cast',
+      ),
+      `Expected no-unvalidated-response-json-angle-cast for: ${snippet}`,
+    );
+  }
+  for (const snippet of goodUnknown) {
+    assert.equal(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/client.ts' }).length,
+      0,
+      `Expected no violation for: ${snippet}`,
+    );
+  }
 });
 
-test('negative: catches unvalidated JSON.parse(...) as T in prod while allowing as unknown', () => {
-  const badParse = `const cfg = JSON.parse(rawText) as AppConfig;`;
-  const badAngle = `const cfg = <AppConfig>JSON.parse(rawText);`;
-  const goodParse = `const cfg = JSON.parse(rawText) as unknown;`;
+test('negative: catches unvalidated JSON.parse(...) single and double-cast assertions while allowing single unknown', () => {
+  const badParse = [
+    `const cfg = JSON.parse(rawText) as AppConfig;`,
+    `const cfg = JSON.parse(raw) as unknown as AppConfig;`,
+    `const cfg = (<unknown>JSON.parse(raw)) as AppConfig;`,
+  ];
+  const badAngle = [
+    `const cfg = <AppConfig>JSON.parse(rawText);`,
+    `const cfg = <AppConfig>(<unknown>JSON.parse(raw));`,
+  ];
+  const goodParse = [
+    `const cfg = JSON.parse(rawText) as unknown;`,
+    `const cfg = <unknown>JSON.parse(rawText);`,
+  ];
 
-  assert.ok(
-    scanSourceWithStitchRules(badParse, { filePath: 'src/config.ts' }).some(
-      (v) => v.ruleId === 'no-unvalidated-json-parse-as',
-    ),
-  );
-  assert.ok(
-    scanSourceWithStitchRules(badAngle, { filePath: 'src/config.ts' }).some(
-      (v) => v.ruleId === 'no-unvalidated-json-parse-angle-cast',
-    ),
-  );
-  assert.equal(
-    scanSourceWithStitchRules(goodParse, { filePath: 'src/config.ts' }).length,
-    0,
-  );
+  for (const snippet of badParse) {
+    assert.ok(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/config.ts' }).some(
+        (v) => v.ruleId === 'no-unvalidated-json-parse-as',
+      ),
+      `Expected no-unvalidated-json-parse-as for: ${snippet}`,
+    );
+  }
+  for (const snippet of badAngle) {
+    assert.ok(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/config.ts' }).some(
+        (v) => v.ruleId === 'no-unvalidated-json-parse-angle-cast',
+      ),
+      `Expected no-unvalidated-json-parse-angle-cast for: ${snippet}`,
+    );
+  }
+  for (const snippet of goodParse) {
+    assert.equal(
+      scanSourceWithStitchRules(snippet, { filePath: 'src/config.ts' }).length,
+      0,
+      `Expected no violation for: ${snippet}`,
+    );
+  }
 });
 
 test('negative: catches raw ctx.payload pass-through to execution/merge drivers', () => {
@@ -125,17 +164,34 @@ test('negative: catches raw ctx.payload pass-through to execution/merge drivers'
   );
 });
 
-test('negative: catches focused/skipped test weakening in test files and allows explicit skip reason', () => {
+test('negative: catches focused/skipped test weakening (incl. Playwright describe chains, whitespace skip, 3-arg skip) and allows explicit skip reason', () => {
   const badCases = [
     `test.only('focused', () => {});`,
     `it.only('focused', () => {});`,
     `describe.only('suite', () => {});`,
+    `test.describe.only('suite', () => {});`,
+    `test.describe.serial.only('suite', () => {});`,
+    `test.describe.parallel.only('suite', () => {});`,
     `test.fixme('broken', () => {});`,
+    `test.describe.fixme('broken suite', () => {});`,
+    `test.describe.serial.fixme('broken suite', () => {});`,
+    `test.describe.parallel.fixme('broken suite', () => {});`,
     `test.skip();`,
+    `test.describe.skip();`,
     `it.skip('unconditional skip', () => {});`,
+    `test.describe.skip('unconditional suite', () => {});`,
+    `test.describe.serial.skip('unconditional suite', () => {});`,
+    `test.describe.parallel.skip('unconditional suite', () => {});`,
+    `test.skip('title', { tag: '@e2e' }, async () => {});`,
+    `test.skip('title', { tag: '@e2e', annotation: { type: 'issue' } }, async () => {});`,
+    `test.describe.skip('suite', { tag: '@e2e' }, () => {});`,
     `test.skip(isWin);`,
     `test.skip(true);`,
+    `test.describe.skip(isWin);`,
     `test.skip(isWin, '');`,
+    `test.skip(isWin, '   ');`,
+    `test.skip('   ');`,
+    `test.describe.skip(isWin, '   ');`,
   ];
 
   for (const snippet of badCases) {
@@ -150,7 +206,11 @@ test('negative: catches focused/skipped test weakening in test files and allows 
 
   const goodCases = [
     `test('normal test', () => {});`,
+    `test.describe('normal suite', () => {});`,
+    `test.describe.serial('serial suite', () => {});`,
+    `test.describe.parallel('parallel suite', () => {});`,
     `test.skip(!process.env.DATABASE_URL, 'Requires live PostgreSQL instance');`,
+    `test.describe.skip(isWin, 'POSIX chmod semantics not applicable on Windows');`,
   ];
   for (const snippet of goodCases) {
     const violations = scanSourceWithStitchRules(snippet, {
@@ -273,5 +333,52 @@ test('exported ESLint AST selectors avoid unsatisfiable > :matches(... > ...) an
   assert.ok(
     skipNoReasonRule.selector.includes("[arguments.0.raw=/^['\"]/]"),
     'no-bare-test-skip-no-reason should require string literal quotes so test.skip(true) is caught',
+  );
+
+  for (const doubleCastId of [
+    'no-unvalidated-response-json-double-cast',
+    'no-unvalidated-await-response-json-double-cast',
+    'no-unvalidated-json-parse-double-cast',
+  ]) {
+    const rule = STITCH_PRODUCTION_RESTRICTED_SYNTAX.find(
+      (r) => r.id === doubleCastId,
+    );
+    assert.ok(rule, `Missing double-cast AST rule: ${doubleCastId}`);
+    assert.ok(
+      rule.selector.includes('> :matches(TSAsExpression, TSTypeAssertion) >'),
+      `Double-cast rule ${doubleCastId} must match intermediate TSAsExpression/TSTypeAssertion`,
+    );
+  }
+
+  for (const rule of STITCH_TEST_RESTRICTED_SYNTAX) {
+    assert.ok(
+      rule.selector.includes("[callee.object.property.name='describe']"),
+      `Test rule ${rule.id} must cover test.describe.* chains`,
+    );
+    assert.ok(
+      rule.selector.includes('[callee.property.name=') &&
+        rule.selector.includes('serial|parallel'),
+      `Test rule ${rule.id} must cover test.describe.serial.* and test.describe.parallel.* chains`,
+    );
+  }
+
+  const skipEmptyReasonRule = STITCH_TEST_RESTRICTED_SYNTAX.find(
+    (r) => r.id === 'no-bare-test-skip-empty-reason',
+  );
+  assert.ok(skipEmptyReasonRule);
+  assert.ok(
+    skipEmptyReasonRule.selector.includes('/^\\s*$/'),
+    'no-bare-test-skip-empty-reason must catch whitespace-only skip reasons',
+  );
+
+  const skipCallbackRule = STITCH_TEST_RESTRICTED_SYNTAX.find(
+    (r) => r.id === 'no-bare-test-skip-callback',
+  );
+  assert.ok(skipCallbackRule);
+  assert.ok(
+    skipCallbackRule.selector.includes(
+      '[arguments.2.type=/^(ArrowFunctionExpression|FunctionExpression)$/]',
+    ),
+    'no-bare-test-skip-callback must cover 3-arg test.skip(title, details, fn)',
   );
 });

@@ -47,6 +47,13 @@ export const STITCH_PRODUCTION_RESTRICTED_SYNTAX = Object.freeze([
       '[banned] Unvalidated *.json() type assertion bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
   },
   {
+    id: 'no-unvalidated-response-json-double-cast',
+    selector:
+      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > :matches(TSAsExpression, TSTypeAssertion) > CallExpression[callee.property.name='json']",
+    message:
+      '[banned] Double-casting *.json() through unknown/any (e.g. as unknown as T) bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
+  },
+  {
     id: 'no-unvalidated-await-response-json-as',
     selector:
       ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > AwaitExpression > CallExpression[callee.property.name='json']",
@@ -54,11 +61,25 @@ export const STITCH_PRODUCTION_RESTRICTED_SYNTAX = Object.freeze([
       '[banned] Unvalidated (await *.json()) type assertion bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
   },
   {
+    id: 'no-unvalidated-await-response-json-double-cast',
+    selector:
+      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > :matches(TSAsExpression, TSTypeAssertion) > AwaitExpression > CallExpression[callee.property.name='json']",
+    message:
+      '[banned] Double-casting (await *.json()) through unknown/any (e.g. (await res.json()) as unknown as T) bypasses runtime contract validation (Principle 1). [replacement] Parse as unknown and validate through a runtime schema parser (e.g. Zod/Valibot/type guard) at the boundary. [example] const raw: unknown = await res.json(); const data = ResponseSchema.parse(raw);',
+  },
+  {
     id: 'no-unvalidated-json-parse-as',
     selector:
       ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
     message:
       '[banned] Unvalidated JSON.parse(...) type assertion bypasses runtime contract validation in production code (Principle 1). [replacement] Assign JSON.parse(...) to unknown and validate with a runtime schema or type guard before narrowing. [example] const raw: unknown = JSON.parse(input); const parsed = PayloadSchema.parse(raw);',
+  },
+  {
+    id: 'no-unvalidated-json-parse-double-cast',
+    selector:
+      ":matches(TSAsExpression, TSTypeAssertion)[typeAnnotation.type!='TSUnknownKeyword'] > :matches(TSAsExpression, TSTypeAssertion) > CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
+    message:
+      '[banned] Double-casting JSON.parse(...) through unknown/any (e.g. JSON.parse(raw) as unknown as T) bypasses runtime contract validation in production code (Principle 1). [replacement] Assign JSON.parse(...) to unknown and validate with a runtime schema or type guard before narrowing. [example] const raw: unknown = JSON.parse(input); const parsed = PayloadSchema.parse(raw);',
   },
   {
     id: 'no-raw-ctx-payload-driver-passthrough',
@@ -76,48 +97,45 @@ export const STITCH_PRODUCTION_RESTRICTED_SYNTAX = Object.freeze([
   },
 ]);
 
+const TEST_CALLEE_PREFIX =
+  ":matches([callee.object.name=/^(test|it|describe)$/],[callee.object.object.name='test'][callee.object.property.name='describe'],[callee.object.object.object.name='test'][callee.object.object.property.name='describe'][callee.object.property.name=/^(serial|parallel)$/])";
+
 export const STITCH_TEST_RESTRICTED_SYNTAX = Object.freeze([
   {
     id: 'no-focused-test-only',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='only']",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='only']`,
     message:
-      '[banned] Focused tests (.only) silently skip the rest of the suite and violate Falsifiability (Principle 2). [replacement] Remove .only and run targeted test files via CLI filters during local debugging. [example] test("handles boundary input", async () => { ... })',
+      '[banned] Focused tests (.only, including test.describe.only / serial.only / parallel.only) silently skip the rest of the suite and violate Falsifiability (Principle 2). [replacement] Remove .only and run targeted test files via CLI filters during local debugging. [example] test("handles boundary input", async () => { ... })',
   },
   {
     id: 'no-test-fixme',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='fixme']",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='fixme']`,
     message:
-      '[banned] test.fixme() weakens acceptance coverage and hides failing paths as green (Principle 2). [replacement] Fix the underlying defect or keep the failing test unskipped until resolved. [example] test("recovers after crash", async () => { ... })',
+      '[banned] test.fixme() / test.describe.fixme() weakens acceptance coverage and hides failing paths as green (Principle 2). [replacement] Fix the underlying defect or keep the failing test unskipped until resolved. [example] test("recovers after crash", async () => { ... })',
   },
   {
     id: 'no-bare-test-skip-empty',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip'][arguments.length=0]",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='skip'][arguments.length=0]`,
     message:
-      '[banned] Bare test.skip() without an explicit condition and reason weakens test falsifiability (Principle 2). [replacement] Provide a conditional guard and explicit non-empty reason, or remove the skip. [example] test.skip(!process.env.DATABASE_URL, "Requires live PostgreSQL instance")',
+      '[banned] Bare test.skip() / test.describe.skip() without an explicit condition and reason weakens test falsifiability (Principle 2). [replacement] Provide a conditional guard and explicit non-empty reason, or remove the skip. [example] test.skip(!process.env.DATABASE_URL, "Requires live PostgreSQL instance")',
   },
   {
     id: 'no-bare-test-skip-callback',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip']:matches([arguments.1.type='ArrowFunctionExpression'],[arguments.1.type='FunctionExpression'])",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='skip']:matches([arguments.1.type=/^(ArrowFunctionExpression|FunctionExpression)$/],[arguments.2.type=/^(ArrowFunctionExpression|FunctionExpression)$/])`,
     message:
-      '[banned] Unconditional test.skip(name, fn) / it.skip(name, fn) silently disables tests without an explicit runtime reason (Principle 2). [replacement] Re-enable the test or gate it with an explicit condition and non-empty reason string. [example] test.skip(!hasDocker, "Requires Docker daemon for container isolation test")',
+      '[banned] Unconditional test.skip(name, fn) / test.skip(name, details, fn) / test.describe.skip(name, fn) silently disables tests without an explicit runtime reason (Principle 2). [replacement] Re-enable the test or gate it with an explicit condition and non-empty reason string. [example] test.skip(!hasDocker, "Requires Docker daemon for container isolation test")',
   },
   {
     id: 'no-bare-test-skip-no-reason',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip'][arguments.length=1]:not([arguments.0.type='Literal'][arguments.0.raw=/^['\"]/])",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='skip'][arguments.length=1]:not([arguments.0.type='Literal'][arguments.0.raw=/^['"]/])`,
     message:
-      '[banned] test.skip(condition) without an explicit reason string hides why coverage was bypassed (Principle 2). [replacement] Pass a non-empty reason string as the second argument. [example] test.skip(isWindows, "POSIX chmod semantics not applicable on Windows")',
+      '[banned] test.skip(condition) / test.describe.skip(condition) without an explicit reason string hides why coverage was bypassed (Principle 2). [replacement] Pass a non-empty reason string as the second argument. [example] test.skip(isWindows, "POSIX chmod semantics not applicable on Windows")',
   },
   {
     id: 'no-bare-test-skip-empty-reason',
-    selector:
-      "CallExpression[callee.object.name=/^(test|it|describe)$/][callee.property.name='skip']:matches([arguments.0.value=''],[arguments.1.value=''])",
+    selector: `CallExpression${TEST_CALLEE_PREFIX}[callee.property.name='skip']:matches([arguments.0.type='Literal'][arguments.0.value=/^\\s*$/],[arguments.1.type='Literal'][arguments.1.value=/^\\s*$/],[arguments.0.type='TemplateLiteral'][arguments.0.expressions.length=0][arguments.0.quasis.0.value.cooked=/^\\s*$/],[arguments.1.type='TemplateLiteral'][arguments.1.expressions.length=0][arguments.1.quasis.0.value.cooked=/^\\s*$/])`,
     message:
-      '[banned] test.skip(..., "") with an empty reason string weakens test falsifiability (Principle 2). [replacement] Provide a concrete, non-empty reason explaining the environment constraint. [example] test.skip(!hasGpu, "Requires CUDA-capable GPU runner")',
+      '[banned] test.skip(..., "") with an empty or whitespace-only reason string weakens test falsifiability (Principle 2). [replacement] Provide a concrete, non-empty reason explaining the environment constraint. [example] test.skip(!hasGpu, "Requires CUDA-capable GPU runner")',
   },
 ]);
 
@@ -231,7 +249,7 @@ const STATIC_PROD_PATTERNS = [
   {
     id: 'no-unvalidated-response-json-as',
     regex:
-      /(?:\(\s*(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)\s*\)|(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\))\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
+      /(?:\(?\s*<unknown>\s*)?(?:\(\s*(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)\s*\)|(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\))\s*\)?(?:\s+as\s+unknown\b\s*\)?)*\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
     message: ruleMessageById(
       STITCH_PRODUCTION_RESTRICTED_SYNTAX,
       'no-unvalidated-response-json-as',
@@ -240,7 +258,7 @@ const STATIC_PROD_PATTERNS = [
   {
     id: 'no-unvalidated-response-json-angle-cast',
     regex:
-      /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(?\s*(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)/g,
+      /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(*\s*(?:<unknown>\s*\(*\s*)?(?:await\s+)?[\w$.()[\]]+\.json\s*\(\s*\)/g,
     message: ruleMessageById(
       STITCH_PRODUCTION_RESTRICTED_SYNTAX,
       'no-unvalidated-response-json-as',
@@ -249,7 +267,7 @@ const STATIC_PROD_PATTERNS = [
   {
     id: 'no-unvalidated-json-parse-as',
     regex:
-      /(?:\(\s*)?JSON\.parse\s*\([^)]*\)\s*\)?\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
+      /(?:\(?\s*<unknown>\s*)?(?:\(\s*)?JSON\.parse\s*\([^)]*\)\s*\)?(?:\s+as\s+unknown\b\s*\)?)*\s+as\s+(?!unknown\b|const\b)[A-Za-z_$][\w$.<>,\s|&[\]]*/g,
     message: ruleMessageById(
       STITCH_PRODUCTION_RESTRICTED_SYNTAX,
       'no-unvalidated-json-parse-as',
@@ -258,7 +276,7 @@ const STATIC_PROD_PATTERNS = [
   {
     id: 'no-unvalidated-json-parse-angle-cast',
     regex:
-      /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(?\s*JSON\.parse\s*\([^)]*\)/g,
+      /<(?!unknown\s*>)([A-Za-z_$][\w$.<>,\s|&[\]]*?)>\s*\(*\s*(?:<unknown>\s*\(*\s*)?JSON\.parse\s*\([^)]*\)/g,
     message: ruleMessageById(
       STITCH_PRODUCTION_RESTRICTED_SYNTAX,
       'no-unvalidated-json-parse-as',
@@ -275,10 +293,12 @@ const STATIC_PROD_PATTERNS = [
   },
 ];
 
+const TEST_TARGET_RE = String.raw`\b(?:test(?:\.describe(?:\.(?:serial|parallel))?)?|it|describe)`;
+
 const STATIC_TEST_PATTERNS = [
   {
     id: 'no-focused-test-only',
-    regex: /\b(?:test|it|describe)\.only\s*\(/g,
+    regex: new RegExp(`${TEST_TARGET_RE}\\.only\\s*\\(`, 'g'),
     message: ruleMessageById(
       STITCH_TEST_RESTRICTED_SYNTAX,
       'no-focused-test-only',
@@ -286,12 +306,12 @@ const STATIC_TEST_PATTERNS = [
   },
   {
     id: 'no-test-fixme',
-    regex: /\b(?:test|it|describe)\.fixme\s*\(/g,
+    regex: new RegExp(`${TEST_TARGET_RE}\\.fixme\\s*\\(`, 'g'),
     message: ruleMessageById(STITCH_TEST_RESTRICTED_SYNTAX, 'no-test-fixme'),
   },
   {
     id: 'no-bare-test-skip-empty',
-    regex: /\b(?:test|it|describe)\.skip\s*\(\s*\)/g,
+    regex: new RegExp(`${TEST_TARGET_RE}\\.skip\\s*\\(\\s*\\)`, 'g'),
     message: ruleMessageById(
       STITCH_TEST_RESTRICTED_SYNTAX,
       'no-bare-test-skip-empty',
@@ -299,8 +319,10 @@ const STATIC_TEST_PATTERNS = [
   },
   {
     id: 'no-bare-test-skip-callback',
-    regex:
-      /\b(?:test|it|describe)\.skip\s*\(\s*(?:['"`][^'"`]*['"`])\s*,\s*(?:async\s*)?(?:\(|function\b)/g,
+    regex: new RegExp(
+      `${TEST_TARGET_RE}\\.skip\\s*\\(\\s*['"\`][^'"\`]*['"\`]\\s*,(?:\\s*(?:\\{(?:[^{}]|\\{[^}]*\\})*\\}|[^,)]+)\\s*,)?\\s*(?:async\\s*)?(?:\\(|function\\b)`,
+      'g',
+    ),
     message: ruleMessageById(
       STITCH_TEST_RESTRICTED_SYNTAX,
       'no-bare-test-skip-callback',
@@ -308,8 +330,10 @@ const STATIC_TEST_PATTERNS = [
   },
   {
     id: 'no-bare-test-skip-no-reason',
-    regex:
-      /\b(?:test|it|describe)\.skip\s*\(\s*(?!['"`][^'"`]+['"`]\s*\))[^,)]+\s*\)/g,
+    regex: new RegExp(
+      `${TEST_TARGET_RE}\\.skip\\s*\\(\\s*(?!['"\`][^'"\`]+['"\`]\\s*\\))[^,)]+\\s*\\)`,
+      'g',
+    ),
     message: ruleMessageById(
       STITCH_TEST_RESTRICTED_SYNTAX,
       'no-bare-test-skip-no-reason',
@@ -317,8 +341,10 @@ const STATIC_TEST_PATTERNS = [
   },
   {
     id: 'no-bare-test-skip-empty-reason',
-    regex:
-      /\b(?:test|it|describe)\.skip\s*\(\s*(?:['"`]['"`]|[^,)]+,\s*['"`]\s*['"`])\s*\)/g,
+    regex: new RegExp(
+      `${TEST_TARGET_RE}\\.skip\\s*\\(\\s*(?:['"\`]\\s*['"\`]|[^,)]+,\\s*['"\`]\\s*['"\`])\\s*\\)`,
+      'g',
+    ),
     message: ruleMessageById(
       STITCH_TEST_RESTRICTED_SYNTAX,
       'no-bare-test-skip-empty-reason',
