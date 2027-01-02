@@ -104,7 +104,7 @@ export function runPrePush(options = {}) {
   }
 
   const definedScripts = readPackageScripts(rootDir);
-  const scriptsToRun = ['check:hygiene'];
+  const scriptsToRun = ['check:self-test', 'check:failure-not-verdict', 'check:hygiene'];
   if (env.STITCH_SKIP_PREPUSH_TESTS !== '1') {
     scriptsToRun.push('test');
   }

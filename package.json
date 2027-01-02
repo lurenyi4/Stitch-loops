@@ -11,7 +11,9 @@
     "hooks:install": "node scripts/setup-hooks.mjs",
     "prepare": "node scripts/setup-hooks.mjs --safe",
     "lint": "node scripts/lint-gates.mjs",
+    "check:self-test": "node gates/check-lines.mjs --self-test && node gates/check-hygiene.mjs --self-test && node gates/check-failure-not-verdict.mjs --self-test",
     "check:lines": "node gates/check-lines.mjs",
+    "check:failure-not-verdict": "node gates/check-failure-not-verdict.mjs",
     "check:hygiene": "node gates/check-hygiene.mjs --mode=spec-repo",
     "test": "node --test tests/*.test.mjs"
   }

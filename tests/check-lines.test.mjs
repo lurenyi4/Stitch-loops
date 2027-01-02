@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkLineLimits } from '../gates/check-lines.mjs';
+import { spawnSync } from 'node:child_process';
+import { checkLineLimits, runSelfTest } from '../gates/check-lines.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-lines-'));
@@ -89,4 +90,16 @@ test('fails closed on invalid maxLines values (NaN, 0, negative)', () => {
       /Invalid maxLines ceiling/,
     );
   });
+});
+
+test('check-lines --self-test passes programmatically and via CLI', () => {
+  const res = runSelfTest();
+  assert.equal(res.ok, true, JSON.stringify(res.failures));
+  assert.ok(res.passed >= 3);
+
+  const cli = spawnSync(process.execPath, ['gates/check-lines.mjs', '--self-test'], {
+    encoding: 'utf8',
+  });
+  assert.equal(cli.status, 0, cli.stderr || cli.stdout);
+  assert.match(cli.stdout, /--self-test: PASS/);
 });

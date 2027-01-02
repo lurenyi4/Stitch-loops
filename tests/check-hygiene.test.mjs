@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runHygieneChecks, checkCiWorkflows } from '../gates/check-hygiene.mjs';
+import { spawnSync } from 'node:child_process';
+import {
+  runHygieneChecks,
+  checkCiWorkflows,
+  runSelfTest,
+} from '../gates/check-hygiene.mjs';
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-hygiene-'));
@@ -291,4 +296,144 @@ test('structured compromise freeze: malformed freeze file fails closed instead o
       /Invalid compromise freeze file/,
     );
   });
+});
+
+test('grading-integrity: catches unconditional cancel-in-progress: true on push to main and passes guarded/PR-only concurrency', () => {
+  // 1. Unconditional cancel-in-progress: true on push to main -> FAIL
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/main-cancel.yml',
+      `name: Main Cancel Bad
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+concurrency:
+  group: ci-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+`,
+    );
+    const violations = checkCiWorkflows(dir);
+    assert.ok(
+      violations.some((v) => v.check === 'grading-integrity'),
+      `Expected grading-integrity violation, got: ${JSON.stringify(violations)}`,
+    );
+  });
+
+  // 2. Guarded cancel-in-progress on github.ref != refs/heads/main -> PASS
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/main-guarded.yml',
+      `name: Main Cancel Guarded
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+concurrency:
+  group: ci-\${{ github.ref }}
+  cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+`,
+    );
+    assert.deepEqual(checkCiWorkflows(dir), []);
+  });
+
+  // 3. PR-only workflow with cancel-in-progress: true -> PASS
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/pr-only.yml',
+      `name: PR Only
+on:
+  pull_request:
+    branches: [main]
+concurrency:
+  group: pr-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm test
+`,
+    );
+    assert.deepEqual(checkCiWorkflows(dir), []);
+  });
+});
+
+test('grading-integrity: catches || true and continue-on-error: true on required verification steps', () => {
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/masked.yml',
+      `name: Masked Checks
+on: [pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Masked test
+        run: npm test || true
+      - name: Masked lint
+        continue-on-error: true
+        run: npm run lint
+`,
+    );
+    const violations = checkCiWorkflows(dir);
+    const gradingViolations = violations.filter(
+      (v) => v.check === 'grading-integrity',
+    );
+    assert.equal(
+      gradingViolations.length,
+      2,
+      `Expected 2 grading-integrity violations, got: ${JSON.stringify(violations)}`,
+    );
+  });
+
+  withTempDir((dir) => {
+    writeFile(
+      dir,
+      '.github/workflows/honest.yml',
+      `name: Honest Checks
+on: [pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Strict test
+        continue-on-error: false
+        run: npm test
+      - name: Strict self-test
+        run: node gates/check-lines.mjs --self-test
+`,
+    );
+    assert.deepEqual(checkCiWorkflows(dir), []);
+  });
+});
+
+test('check-hygiene --self-test passes programmatically and via CLI', () => {
+  const res = runSelfTest();
+  assert.equal(res.ok, true, JSON.stringify(res.failures));
+  assert.ok(res.passed >= 7);
+
+  const cli = spawnSync(process.execPath, ['gates/check-hygiene.mjs', '--self-test'], {
+    encoding: 'utf8',
+  });
+  assert.equal(cli.status, 0, cli.stderr || cli.stdout);
+  assert.match(cli.stdout, /--self-test: PASS/);
 });

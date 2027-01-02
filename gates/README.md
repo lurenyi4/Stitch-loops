@@ -15,12 +15,15 @@ Zero-dependency Node.js (`>= 22`) ESM modules implementing the enforceable L1/L2
 | `loop.md` §4 & §6 | Every L1/L2 custom lint message includes `[banned]`, `[replacement]`, `[example]` | L2 Static Gate | `gates/check-hygiene.mjs` (`checkLintMessageContract`) |
 | `diamond-delivery.md` §4 | No leaked internal sandbox paths in tracked source, scripts, or docs | L2 Static Gate | `gates/check-hygiene.mjs` (`checkSandboxPathLeaks`) |
 | `loop.md` §4 | 3-OS CI matrix: `fail-fast: false`, `shell: bash`, Linux-only `--with-deps` | L2 Static Gate | `gates/check-hygiene.mjs` (`checkCiWorkflows`) |
+| `loop.md` §4 & §6 | Grading integrity: no unconditional `cancel-in-progress: true` on `push` to `main`; no `\|\| true` / `continue-on-error: true` masking required checks | L2 Static Gate | `gates/check-ci-policy.mjs` (`grading-integrity`, invoked via `gates/check-hygiene.mjs`) |
+| `loop.md` §4 & §6 | Failure-not-verdict: ban `catch` / `.catch(...)` handlers from rendering failures as `"healthy"`/`"clean"`/`"ok"`/`true` verdicts | L2 Static Gate | `gates/check-failure-not-verdict.mjs` |
+| `loop.md` §4 & §6 | Gate self-test integrity: every static gate proves known-bad rejection and known-good acceptance via `--self-test` | L2 Static Gate | `gates/check-lines.mjs --self-test`, `gates/check-hygiene.mjs --self-test`, `gates/check-failure-not-verdict.mjs --self-test` |
 | `diamond-delivery.md` §4, `loop.md` §6 | Objective, neutral docs free of self-congratulatory pass banners | L2 Static Gate | `gates/check-hygiene.mjs` (`checkNeutralDocs`) |
 | `loop.md` §6 | Temporary compromises require `shortcut: ..., upgrade_when: ...` (ratchet freeze supported) | L2 Static Gate | `gates/check-hygiene.mjs` (`checkStructuredCompromises`) |
 | `loop.md` §4 & §6 | Required app gate scripts (`lint`, `typecheck`, `check:lines`, `verify:coldstart`, hooks) | L2 Static Gate | `gates/check-hygiene.mjs` (`--mode=app`) |
 | `loop.md` §4 & §6 | `<= 500` lines per source file with legacy freeze ratchet | L2 Static Gate | `gates/check-lines.mjs` |
 | `loop.md` Rule 7 | Block direct pushes to `main` (opt-out: `STITCH_ALLOW_MAIN_PUSH=1`) | L2 Git Hook | `gates/pre-push.mjs` via `.githooks/pre-push` |
-| `loop.md` §4 & §6 | Run fast static gates on every commit; run hygiene + tests before push | L2 Git Hook | `gates/pre-commit.mjs` & `gates/pre-push.mjs` |
+| `loop.md` §4 & §6 | Run fast static gates & self-tests on every commit; run self-tests, hygiene & tests before push | L2 Git Hook | `gates/pre-commit.mjs` & `gates/pre-push.mjs` |
 
 ## Adopting in a Workspace Repository
 
@@ -40,7 +43,9 @@ Zero-dependency Node.js (`>= 22`) ESM modules implementing the enforceable L1/L2
      "scripts": {
        "hooks:install": "node scripts/setup-hooks.mjs",
        "prepare": "node scripts/setup-hooks.mjs --safe",
+       "check:self-test": "node gates/check-lines.mjs --self-test && node gates/check-hygiene.mjs --self-test && node gates/check-failure-not-verdict.mjs --self-test",
        "check:lines": "node gates/check-lines.mjs",
+       "check:failure-not-verdict": "node gates/check-failure-not-verdict.mjs",
        "check:hygiene": "node gates/check-hygiene.mjs --mode=app"
      }
    }
@@ -56,7 +61,9 @@ Zero-dependency Node.js (`>= 22`) ESM modules implementing the enforceable L1/L2
 ## Local Verification Commands
 
 ```bash
+npm run check:self-test
 npm run check:lines
+npm run check:failure-not-verdict
 npm run check:hygiene
 npm run lint
 npm test

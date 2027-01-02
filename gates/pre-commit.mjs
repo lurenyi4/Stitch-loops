@@ -13,7 +13,9 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_PRE_COMMIT_SCRIPTS = Object.freeze([
+  'check:self-test',
   'check:lines',
+  'check:failure-not-verdict',
   'lint',
   'check:hygiene',
   'format:check',

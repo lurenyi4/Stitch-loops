@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verify:
     name: Verify (${{ matrix.os }})
@@ -34,8 +38,14 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Verify static gate self-tests (known-bad & known-good fixtures)
+        run: npm run check:self-test
+
       - name: Check source file line limits
         run: npm run check:lines
+
+      - name: Check failure-not-verdict gate
+        run: npm run check:failure-not-verdict
 
       - name: Check static hygiene and CI policy
         run: npm run check:hygiene

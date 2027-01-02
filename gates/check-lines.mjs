@@ -12,6 +12,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -175,8 +176,78 @@ export function checkLineLimits(options = {}) {
   };
 }
 
+/**
+ * Proves this gate rejects known-bad fixtures and accepts known-good fixtures
+ * in an isolated temporary directory.
+ */
+export function runSelfTest() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-lines-selftest-'));
+  const failures = [];
+  let passed = 0;
+
+  const makeLines = (n) =>
+    `${Array.from({ length: n }, (_, i) => `export const v${i} = ${i};`).join('\n')}\n`;
+
+  try {
+    // 1. Known-bad: unfrozen file > 500 lines must fail
+    const badDir = path.join(tmpDir, 'bad-unfrozen');
+    fs.mkdirSync(path.join(badDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(badDir, 'src/over.mjs'), makeLines(501), 'utf8');
+    const badRes = checkLineLimits({ rootDir: badDir });
+    if (badRes.ok || badRes.violations.length === 0) {
+      failures.push('Expected 501-line unfrozen file to fail, but it passed.');
+    } else {
+      passed += 1;
+    }
+
+    // 2. Known-bad: frozen file exceeding frozen ceiling must fail
+    const badFrozenDir = path.join(tmpDir, 'bad-frozen');
+    fs.mkdirSync(path.join(badFrozenDir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(badFrozenDir, DEFAULT_FREEZE_FILE),
+      JSON.stringify({ 'src/legacy.mjs': 520 }),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(badFrozenDir, 'src/legacy.mjs'), makeLines(521), 'utf8');
+    const badFrozenRes = checkLineLimits({ rootDir: badFrozenDir });
+    if (badFrozenRes.ok || !badFrozenRes.violations.some((v) => v.frozen)) {
+      failures.push('Expected frozen file over ceiling (521 > 520) to fail, but it passed.');
+    } else {
+      passed += 1;
+    }
+
+    // 3. Known-good: 500-line file + frozen file at ceiling must pass
+    const goodDir = path.join(tmpDir, 'good');
+    fs.mkdirSync(path.join(goodDir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(goodDir, DEFAULT_FREEZE_FILE),
+      JSON.stringify({ 'src/legacy.mjs': 520 }),
+      'utf8',
+    );
+    fs.writeFileSync(path.join(goodDir, 'src/ok.mjs'), makeLines(500), 'utf8');
+    fs.writeFileSync(path.join(goodDir, 'src/legacy.mjs'), makeLines(520), 'utf8');
+    const goodRes = checkLineLimits({ rootDir: goodDir });
+    if (!goodRes.ok || goodRes.violations.length > 0) {
+      failures.push(
+        `Expected known-good fixtures to pass, but got: ${JSON.stringify(goodRes.violations)}`,
+      );
+    } else {
+      passed += 1;
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  return {
+    ok: failures.length === 0,
+    passed,
+    failed: failures.length,
+    failures,
+  };
+}
+
 function parseCliArgs(argv) {
-  const opts = {};
+  const opts = { selfTest: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--root' && argv[i + 1]) {
@@ -187,6 +258,8 @@ function parseCliArgs(argv) {
       opts.freezeFile = argv[++i];
     } else if (arg === '--no-freeze') {
       opts.freezeFile = null;
+    } else if (arg === '--self-test') {
+      opts.selfTest = true;
     }
   }
   return opts;
@@ -196,7 +269,20 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
 ) {
-  const result = checkLineLimits(parseCliArgs(process.argv.slice(2)));
+  const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.selfTest) {
+    const selfRes = runSelfTest();
+    if (!selfRes.ok) {
+      for (const f of selfRes.failures) console.error(`[self-test] ${f}`);
+      process.exit(1);
+    }
+    console.log(
+      `check-lines --self-test: PASS (${selfRes.passed} fixture checks verified)`,
+    );
+    process.exit(0);
+  }
+
+  const result = checkLineLimits(opts);
   for (const hint of result.ratchetHints) {
     const action =
       hint.nextCeiling === null

@@ -20,6 +20,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { validateMessageContract } from './eslint-stitch-rules.mjs';
@@ -373,8 +374,53 @@ export function runHygieneChecks(options = {}) {
   };
 }
 
+/**
+ * Proves this gate rejects known-bad fixtures and accepts known-good fixtures
+ * in an isolated temporary directory.
+ */
+export function runSelfTest() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stitch-hygiene-selftest-'));
+  const failures = [];
+  let passed = 0;
+  const write = (root, rel, content) => {
+    const full = path.join(root, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content, 'utf8');
+  };
+
+  try {
+    const badDir = path.join(tmpDir, 'bad');
+    write(badDir, 'eslint.config.mjs', "export default [{ rules: { 'no-restricted-syntax': ['error', { selector: 'CallExpression', message: 'Bad msg' }] } }];\n");
+    write(badDir, 'src/leak.mjs', `export const p = '${SANDBOX_PATH_PATTERNS[0]}bin';\n`);
+    write(badDir, 'README.md', `# Repo\n${PASS_BANNER_PHRASES[0]}\n`);
+    write(badDir, 'src/hack.mjs', `// ${'HA' + 'CK'}: bare shortcut\nexport const x = 1;\n`);
+    write(badDir, '.github/workflows/ci.yml',
+      "name: Bad\non:\n  push:\n    branches: [main]\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: true\njobs:\n  t:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    steps:\n      - run: npm test || true\n");
+
+    const foundChecks = new Set(runHygieneChecks({ rootDir: badDir }).violations.map((v) => v.check));
+    for (const expected of ['lint-message-contract', 'no-sandbox-path-leaks', 'ci-matrix-fail-fast', 'grading-integrity', 'ai-ready-neutral-docs', 'structured-compromise']) {
+      if (!foundChecks.has(expected)) failures.push(`Expected known-bad fixture to trigger "${expected}", but it was missed.`);
+      else passed += 1;
+    }
+
+    const goodDir = path.join(tmpDir, 'good');
+    write(goodDir, 'eslint.config.mjs', "export default [{ rules: { 'no-restricted-syntax': ['error', { selector: 'CallExpression', message: '[banned] X [replacement] Y [example] Z' }] } }];\n");
+    write(goodDir, 'README.md', '# Repo\nRun `npm test` locally.\n');
+    write(goodDir, 'src/ok.mjs', `// ${'HA' + 'CK'}: shortcut: local cache, upgrade_when: multi-node\nexport const ok = true;\n`);
+    write(goodDir, '.github/workflows/ci.yml',
+      "name: Good\non:\n  push:\n    branches: [main]\nconcurrency:\n  group: ci-${{ github.ref }}\n  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}\njobs:\n  t:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [ubuntu-latest, macos-latest]\n    defaults:\n      run:\n        shell: bash\n    steps:\n      - run: npm test\n");
+    const goodRes = runHygieneChecks({ rootDir: goodDir });
+    if (!goodRes.ok) failures.push(`Expected known-good fixture to pass, got: ${JSON.stringify(goodRes.violations)}`);
+    else passed += 1;
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  return { ok: failures.length === 0, passed, failed: failures.length, failures };
+}
+
 function parseCliArgs(argv) {
-  const opts = {};
+  const opts = { selfTest: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--root' && argv[i + 1]) {
@@ -385,6 +431,8 @@ function parseCliArgs(argv) {
       opts.mode = argv[++i];
     } else if (arg === '--compromise-freeze' && argv[i + 1]) {
       opts.compromiseFreezeFile = argv[++i];
+    } else if (arg === '--self-test') {
+      opts.selfTest = true;
     }
   }
   return opts;
@@ -394,7 +442,20 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
 ) {
-  const result = runHygieneChecks(parseCliArgs(process.argv.slice(2)));
+  const opts = parseCliArgs(process.argv.slice(2));
+  if (opts.selfTest) {
+    const selfRes = runSelfTest();
+    if (!selfRes.ok) {
+      for (const f of selfRes.failures) console.error(`[self-test] ${f}`);
+      process.exit(1);
+    }
+    console.log(
+      `check-hygiene --self-test: PASS (${selfRes.passed} fixture checks verified)`,
+    );
+    process.exit(0);
+  }
+
+  const result = runHygieneChecks(opts);
   if (!result.ok) {
     for (const v of result.violations) {
       console.error(`[${v.check}] ${v.message}`);
