@@ -100,7 +100,7 @@
 ### 模块 6：信任倒金字塔、平台复用与 AI-Ready 仓库卫生
 
 - **平台复用与契约同源**：自建基础设施前先查官方注册表、既有原语与真实源码版本；确需自建须提供选型理由、ADR 与静态架构白名单。
-- **`>= 2` 次复发缺陷自动升格 L1/L2 静态门禁**：遵循 **L1 编译/类型/窄接口 > L2 静态 Lint/AST/棘轮 > L3 回归测试 > L4 文字**，强制任何复发 `>= 2` 次的同类缺陷升格为自动化 L1/L2 静态门禁（含 `check:lines` 单文件 `<= 500` 行上限与存量超限文件冻结棘轮）；所有 L1/L2 报错消息须采用 `[banned] + [replacement] + [example path]` 格式，门禁落地后删除冗余 L4 文字。
+- **`>= 2` 次复发缺陷自动升格 L1/L2 静态门禁**：遵循 **L1 编译/类型/窄接口 > L2 静态 Lint/AST/棘轮 > L3 回归测试 > L4 文字**，强制任何复发 `>= 2` 次的同类缺陷升格为自动化 L1/L2 静态门禁（直接复用本仓库 [`gates/`](./gates/README.md) 中的 `gates/eslint-stitch-rules.mjs`、`gates/check-lines.mjs` 单文件 `<= 500` 行冻结棘轮、`gates/check-hygiene.mjs` 静态卫生/3-OS CI 门禁及 `.githooks/pre-commit` + `.githooks/pre-push` 钩子）；所有 L1/L2 报错消息须采用 `[banned] + [replacement] + [example path]` 格式，门禁落地后删除冗余 L4 文字。
 - **AI-Ready 中性卫生**：清理叙事/借口注释（临时妥协标 `shortcut: ..., upgrade_when: ...`），保持文档客观中立无自夸横幅。
 
 ### 与原生 `lurenyi4/triad-delivery` 的刻意适配点
@@ -140,7 +140,7 @@
   - Playwright 系统依赖 `--with-deps` 仅在 Linux 启用（`runner.os == 'Linux'`）；
   - Linux 容器专用的 `docker` / `services: postgres` 任务保留在 `ubuntu-latest`；
   - **保留本地快速合并基准**：3-OS CI 矩阵用于跨平台持续回归，不改变“沙盒本地验证 + 双席 CR + `stitch-delivery-gate`”的快速合并基准（不等待远程 CI）。
-- **`>= 2` 次复发缺陷升格 L1/L2 静态门禁**：任何复发 `>= 2` 次的同类缺陷必须升格为沙盒本地可执行的 L1/L2 静态门禁（ESLint / TypeScript / AST / `check:lines` 单文件 `<= 500` 行冻结棘轮），报错消息统一采用 `[banned] + [replacement] + [example path]` 格式（具体历史禁用项见顶部第一性原理括注，不再重复枚举）。
+- **`>= 2` 次复发缺陷升格 L1/L2 静态门禁与可执行 `gates/` 体系**：任何复发 `>= 2` 次的同类缺陷必须升格为沙盒本地可执行的 L1/L2 静态门禁（ESLint / TypeScript / AST / `check:lines` 单文件 `<= 500` 行冻结棘轮），报错消息统一采用 `[banned] + [replacement] + [example path]` 格式（具体历史禁用项见顶部第一性原理括注，不再重复枚举）。新工作区与业务仓库直接接入或镜像本仓库 [`gates/`](./gates/README.md) 零依赖可执行门禁模块（`gates/eslint-stitch-rules.mjs`、`gates/check-hygiene.mjs`、`gates/check-lines.mjs`）及 `.githooks/pre-commit` + `.githooks/pre-push`（拦截直推 `main` 并在提交/推送前自动执行静态门禁与测试），用 L1/L2 确定性门禁替代纯文字约束。
 - **仓库级 `verify:coldstart` 与 `stitch-delivery-gate`**：业务仓库提供 `verify:coldstart` 隔离生产冷启动冒烟；PR 转正/合并前须通过 `/home/stitch/.local/bin/stitch-delivery-gate verify --repo <owner/repo> --sha <head_sha>` 输出 `GATE_PASS`。
 - **单仓单合并 PR**：最多 1 个面向 `main` 的 open PR，严禁堆叠 PR 或特征分支 `base_branch`，派发前先查 `gh pr list --state open`，冗余 Draft PR 自主关闭。
 - **勿将纯规范参考仓（如 `lurenyi4/triad-delivery`）接入业务仓库列表**：避免巡检误报缺少 Playwright E2E 拉低指标。
@@ -331,6 +331,6 @@ Before dispatching fixes or `send_task_message` follow-ups for any non-trivial, 
 ## 6. Trust Inverse-Pyramid, Platform Reuse & AI-Ready Hygiene
 
 - **Platform Reuse Check**: Inspect official registries, primitives, and actual library source before building custom pools, caches, locks, queues, schedulers, or rate limiters; any custom infra requires a brief selection rationale + ADR + static arch allowlist.
-- **Defect-to-Rule Promotion (`>= 2x` Recurring Defect Classes -> Automated L1/L2 Static Gates)**: Check `insight_api:list_insights` and `~/memory/default/`; whenever any defect class recurs `>= 2` times, promote it to an automated L1/L2 static gate following **L1 compile/type/narrow API > L2 static lint/AST/ratchet > L3 property/E2E regression > L4 minimal prose** (including `check:lines` per-file `<= 500` line ceiling + legacy freeze ratchet; see Principle 1 parenthetical hints for concrete historical gate examples). Format every L1/L2 lint error as **`[banned] + [replacement] + [example path]`**, and delete redundant L4 prose once enforced.
+- **Defect-to-Rule Promotion (`>= 2x` Recurring Defect Classes -> Automated L1/L2 Static Gates)**: Check `insight_api:list_insights` and `~/memory/default/`; whenever any defect class recurs `>= 2` times, promote it to an automated L1/L2 static gate following **L1 compile/type/narrow API > L2 static lint/AST/ratchet > L3 property/E2E regression > L4 minimal prose** (adopt or mirror the zero-dependency executable `gates/` suite from `Stitch-loops`: `gates/eslint-stitch-rules.mjs`, `gates/check-lines.mjs` `<= 500`-line ceiling + legacy freeze ratchet, `gates/check-hygiene.mjs` static hygiene & 3-OS CI policy checker, and `.githooks/pre-commit` + `.githooks/pre-push` hooks blocking direct pushes to `main`; see Principle 1 parenthetical hints for concrete historical gate examples). Format every L1/L2 lint error as **`[banned] + [replacement] + [example path]`**, and delete redundant L4 prose once enforced.
 - **Legacy Freeze & AI-Ready Neutral Hygiene**: Freeze oversized legacy files so ceilings only ratchet down. Strip narrative/excuse comments (`shortcut: ..., upgrade_when: ...` for temporary compromises). Keep workspace navigation and goal docs objective and free of self-congratulatory pass banners or stale status markers.
 ```
